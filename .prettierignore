@@ -3,3 +3,4 @@ pnpm-lock.yaml
 **/.next/
 packages/db/drizzle/
 packages/contracts/openapi.json
+apps/web/next-env.d.ts

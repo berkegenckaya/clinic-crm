@@ -37,7 +37,7 @@ pnpm --filter @clinic/api dev                 # http://localhost:4000/api/docs
 4. **Deploy anahtarı:** `ssh-keygen -t ed25519 -N "" -f deploy_key` — public → tfvars, private → GitHub Environment secret `DEPLOY_SSH_KEY` (staging ve production).
 5. **Staging:** `cp envs/staging/staging.tfvars.example envs/staging/staging.tfvars`, doldur → `terraform -chdir=infra/terraform/envs/staging init -backend-config=../../backend.hcl` → `plan -var-file=staging.tfvars` → **onay** → `apply`.
 6. GitHub Environment `staging` değişkenleri: `terraform output github_environment` (KAMAL_HOST, AWS_DEPLOY_ROLE_ARN, LOG_GROUP, APP_HOST, ADMIN_HOST).
-7. İlk deploy: Actions → Deploy → `setup: true`. Sırası: kamal-proxy + accessory'ler (Valkey, staging'de Postgres) → `db-bootstrap.sh` (roller, şema, eklentiler) → migration → deploy → smoke test. `setup` yalnız bir kez; bootstrap tekrar çalışırsa `role already exists` ile durur.
+7. Repo değişkeni `DEPLOY_ENABLED=true` (Settings → Secrets and variables → Actions → Variables; yokken `main` push'u yalnız CI çalıştırır). İlk deploy: Actions → Deploy → `setup: true`. Sırası: kamal-proxy + accessory'ler (Valkey, staging'de Postgres) → `db-bootstrap.sh` (roller, şema, eklentiler) → migration → deploy → smoke test. `setup` yalnız bir kez; bootstrap tekrar çalışırsa `role already exists` ile durur.
 8. **Production:** 5–7'nin aynısı `envs/production` ile; Environment `production`'a **required reviewer** ekle. `production-ops` Environment'ına `github_ops_environment` çıktısını yaz (restore drill).
 9. Cloudflare: SSL/TLS modu **Full (strict)**, "Always Use HTTPS" açık.
 10. Harici uptime izleme: `https://<app>/api/v1/health` (Better Stack/UptimeRobot ücretsiz).

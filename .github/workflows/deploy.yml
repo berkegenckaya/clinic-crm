@@ -26,8 +26,11 @@ jobs:
     if: inputs.rollback_to == ''
     uses: ./.github/workflows/ci.yml
 
+  # Until AWS is set up (docs/KURULUM.md) pushes only run CI: set the
+  # repository variable DEPLOY_ENABLED=true to turn deploys on.
   staging:
     needs: ci
+    if: vars.DEPLOY_ENABLED == 'true'
     environment: staging
     runs-on: ubuntu-24.04
     timeout-minutes: 40

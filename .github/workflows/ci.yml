@@ -48,7 +48,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build -f apps/api/Dockerfile -t clinic-api:ci .
-      - uses: aquasecurity/trivy-action@0.28.0
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0 (pinned by SHA)
         with:
           image-ref: clinic-api:ci
           severity: CRITICAL,HIGH
@@ -75,7 +75,7 @@ jobs:
         run: shellcheck -S warning infra/scripts/*.sh infra/postgres/*.sh
       - name: Kamal config
         run: |
-          gem install kamal -v 2.12.0 --no-document >/dev/null
+          sudo gem install kamal -v 2.12.0 --no-document >/dev/null
           for d in staging production; do
             KAMAL_HOST=i-0 ECR_REGISTRY=example.invalid LOG_GROUP=/ci APP_HOST=app.invalid ADMIN_HOST=admin.invalid \
               kamal config -c infra/kamal/deploy.yml -d "$d" >/dev/null
