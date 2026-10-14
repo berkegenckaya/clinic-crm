@@ -1,0 +1,120 @@
+import { Global, Module, type DynamicModule } from "@nestjs/common"
+import { APP_GUARD } from "@nestjs/core"
+import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler"
+import { AppointmentsController } from "./appointments/appointments.controller.js"
+import { AppointmentsService } from "./appointments/appointments.service.js"
+import {
+  AnamnesisController,
+  CatalogController,
+  ClinicalController,
+} from "./clinical/clinical.controller.js"
+import { AnamnesisService } from "./clinical/anamnesis.service.js"
+import { CatalogService } from "./clinical/catalog.service.js"
+import { ClinicalService } from "./clinical/clinical.service.js"
+import { AuditService } from "./audit/audit.service.js"
+import { ENV, type Env } from "./config/env.js"
+import { DbService } from "./db/db.service.js"
+import { HealthController } from "./health/health.controller.js"
+import { AuthController } from "./identity/auth.controller.js"
+import { AuthGuard } from "./identity/auth.guard.js"
+import { AuthService } from "./identity/auth.service.js"
+import { MailService } from "./identity/mail.service.js"
+import { MembershipService } from "./identity/membership.service.js"
+import { PasswordService } from "./identity/password.service.js"
+import { SessionsService } from "./identity/sessions.service.js"
+import { TokensService } from "./identity/tokens.service.js"
+import { TotpService } from "./identity/totp.service.js"
+import { ExportsController } from "./patients/exports.controller.js"
+import { PatientsController } from "./patients/patients.controller.js"
+import { PatientsService } from "./patients/patients.service.js"
+import { PlatformAuthService } from "./platform/platform-auth.service.js"
+import { PlatformAuthController, PlatformController } from "./platform/platform.controller.js"
+import { PlatformService } from "./platform/platform.service.js"
+import { TenancyController } from "./tenancy/tenancy.controller.js"
+import { TenancyService } from "./tenancy/tenancy.service.js"
+import { ValkeyService } from "./valkey/valkey.service.js"
+
+/** Infrastructure every module may use. */
+@Global()
+@Module({})
+class CoreModule {
+  static forRoot(env: Env): DynamicModule {
+    const providers = [{ provide: ENV, useValue: env }, DbService, ValkeyService, AuditService]
+    return { module: CoreModule, providers, exports: providers }
+  }
+}
+
+const identityProviders = [
+  AuthService,
+  AuthGuard,
+  MailService,
+  MembershipService,
+  PasswordService,
+  SessionsService,
+  TokensService,
+  TotpService,
+]
+
+@Module({ controllers: [AuthController], providers: identityProviders, exports: identityProviders })
+class IdentityModule {}
+
+@Module({
+  imports: [IdentityModule],
+  controllers: [TenancyController],
+  providers: [TenancyService],
+})
+class TenancyModule {}
+
+@Module({
+  controllers: [PatientsController, ExportsController],
+  providers: [PatientsService],
+  exports: [PatientsService],
+})
+class PatientsModule {}
+
+@Module({
+  imports: [IdentityModule, PatientsModule],
+  controllers: [PlatformAuthController, PlatformController],
+  providers: [PlatformAuthService, PlatformService],
+  exports: [PlatformAuthService],
+})
+export class PlatformModule {}
+
+@Module({ controllers: [AppointmentsController], providers: [AppointmentsService] })
+class AppointmentsModule {}
+
+@Module({
+  controllers: [CatalogController, ClinicalController, AnamnesisController],
+  providers: [CatalogService, ClinicalService, AnamnesisService],
+})
+class ClinicalModule {}
+
+@Module({ controllers: [HealthController] })
+class HealthModule {}
+
+@Module({})
+export class AppModule {
+  static forRoot(env: Env): DynamicModule {
+    return {
+      module: AppModule,
+      imports: [
+        CoreModule.forRoot(env),
+        // In-memory counters: correct for the single API instance. Switch to a
+        // Valkey-backed store before running a second instance (docs/BACKLOG.md).
+        ThrottlerModule.forRoot([{ name: "default", ttl: 60_000, limit: 300 }]),
+        IdentityModule,
+        TenancyModule,
+        PatientsModule,
+        AppointmentsModule,
+        ClinicalModule,
+        PlatformModule,
+        HealthModule,
+      ],
+      providers: [
+        // Order matters: rate limit first, then authentication/authorization.
+        { provide: APP_GUARD, useClass: ThrottlerGuard },
+        { provide: APP_GUARD, useExisting: AuthGuard },
+      ],
+    }
+  }
+}

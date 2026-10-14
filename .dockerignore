@@ -1,0 +1,10 @@
+**/node_modules
+**/dist
+**/.next
+**/.turbo
+**/.env
+**/.env.*
+.git
+infra/terraform
+**/*.test.ts
+apps/api/test

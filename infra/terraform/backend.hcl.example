@@ -1,0 +1,3 @@
+# Copy to backend.hcl (gitignored) with your account id, then:
+#   terraform -chdir=infra/terraform/<stack> init -backend-config=../backend.hcl
+bucket = "clinic-crm-tfstate-<AWS_ACCOUNT_ID>"

@@ -1,0 +1,77 @@
+# Kamal deploy for the API (docs/KURULUM.md, docs/KARARLAR.md K-014).
+#   kamal deploy -c infra/kamal/deploy.yml -d staging|production
+# Hosts, domains and the registry come from the environment (GitHub Environment
+# variables in CI), so nothing account-specific is committed.
+
+service: clinic-api
+image: clinic-crm/api
+
+servers:
+  web:
+    hosts:
+      - <%= ENV.fetch("KAMAL_HOST") %> # EC2 instance id; reached through SSM, port 22 stays closed
+
+registry:
+  server: <%= ENV.fetch("ECR_REGISTRY") %>
+  username: AWS
+  password:
+    - KAMAL_REGISTRY_PASSWORD
+
+builder:
+  arch: arm64
+  context: .
+  dockerfile: apps/api/Dockerfile
+
+ssh:
+  user: deploy
+  proxy_command: aws ssm start-session --target %h --document-name AWS-StartSSHSession --parameters portNumber=%p
+
+proxy:
+  app_port: 4000
+  # The web app (F1+) owns "/"; this service only receives /api/*.
+  path_prefix: /api
+  strip_path_prefix: false
+  # Cloudflare (Full strict) → kamal-proxy with a Cloudflare Origin CA certificate.
+  ssl:
+    certificate_pem: CLOUDFLARE_ORIGIN_CERT
+    private_key_pem: CLOUDFLARE_ORIGIN_KEY
+  healthcheck:
+    path: /api/v1/ready
+    interval: 3
+    timeout: 3
+  response_timeout: 30
+
+env:
+  clear:
+    NODE_ENV: production
+    PORT: 4000
+    DATABASE_POOL_MAX: 10
+    VALKEY_URL: redis://clinic-api-valkey:6379
+  secret:
+    - DATABASE_URL
+    - JWT_SECRET
+    - DATA_ENCRYPTION_KEY
+    - LOOKUP_HMAC_KEY
+    - SENTRY_DSN
+
+accessories:
+  valkey:
+    image: valkey/valkey:8-alpine
+    host: <%= ENV.fetch("KAMAL_HOST") %>
+    # AOF so queued jobs survive a restart; never evict (BullMQ needs every key).
+    cmd: valkey-server --appendonly yes --appendfsync everysec --maxmemory 512mb --maxmemory-policy noeviction
+    directories:
+      - data:/data
+
+# Container logs go to CloudWatch (log group created by Terraform). The app
+# never logs request bodies or personal data (SafeExceptionFilter).
+logging:
+  driver: awslogs
+  options:
+    awslogs-region: eu-central-1
+    awslogs-group: <%= ENV.fetch("LOG_GROUP") %>
+    awslogs-stream: api
+
+retain_containers: 5
+deploy_timeout: 60
+secrets_path: infra/kamal/secrets

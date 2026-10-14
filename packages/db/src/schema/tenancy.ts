@@ -1,0 +1,198 @@
+import { sql } from "drizzle-orm"
+import {
+  bigint,
+  boolean,
+  check,
+  foreignKey,
+  index,
+  integer,
+  jsonb,
+  primaryKey,
+  text,
+  unique,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core"
+import { app, citext, createdAt, id, tstz, updatedAt } from "./_common.js"
+import { users } from "./identity.js"
+
+export const CLINIC_STATUSES = ["trial", "active", "suspended", "cancelled"] as const
+export const CLINIC_ROLES = ["owner", "admin", "doctor", "assistant", "accountant"] as const
+export type ClinicRole = (typeof CLINIC_ROLES)[number]
+
+export type ClinicSettings = {
+  /** Which patients a doctor can see (plan: Yetki modeli). */
+  doctorPatientScope?: "all" | "own"
+  /** Calendar grid step in minutes (K-019). Default 15. */
+  slotMinutes?: 10 | 15 | 20 | 30
+}
+
+/** Weekly opening hours, keyed by ISO weekday 1 (Mon) .. 7 (Sun). Times are "HH:MM". */
+export type WorkingHours = Partial<
+  Record<"1" | "2" | "3" | "4" | "5" | "6" | "7", { open: string; close: string }[]>
+>
+
+/** The tenant. */
+export const clinics = app.table(
+  "clinics",
+  {
+    id: id(),
+    name: text("name").notNull(),
+    slug: citext("slug").notNull(),
+    timezone: text("timezone").notNull().default("Europe/Istanbul"),
+    status: text("status").notNull().default("trial"),
+    trialEndsAt: tstz("trial_ends_at"),
+    suspendedAt: tstz("suspended_at"),
+    suspendedReason: text("suspended_reason"),
+    settings: jsonb("settings").$type<ClinicSettings>().notNull().default({}),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("clinics_slug_key").on(t.slug),
+    check(
+      "clinics_status_check",
+      sql`${t.status} in ('trial', 'active', 'suspended', 'cancelled')`,
+    ),
+  ],
+)
+
+export const branches = app.table(
+  "branches",
+  {
+    id: id(),
+    clinicId: uuid("clinic_id")
+      .notNull()
+      .references(() => clinics.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    phoneE164: text("phone_e164"),
+    address: text("address"),
+    workingHours: jsonb("working_hours").$type<WorkingHours>().notNull().default({}),
+    isActive: boolean("is_active").notNull().default(true),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  // (clinic_id, id) lets child tables reference a branch *of the same clinic*,
+  // so a cross-tenant reference is impossible at the database level.
+  (t) => [unique("branches_clinic_id_id_key").on(t.clinicId, t.id)],
+)
+
+export const memberships = app.table(
+  "memberships",
+  {
+    id: id(),
+    clinicId: uuid("clinic_id")
+      .notNull()
+      .references(() => clinics.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    role: text("role").$type<ClinicRole>().notNull(),
+    /** Empty array = all branches (owner/admin always see all). */
+    branchIds: uuid("branch_ids")
+      .array()
+      .notNull()
+      .default(sql`'{}'::uuid[]`),
+    isActive: boolean("is_active").notNull().default(true),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("memberships_clinic_id_user_id_key").on(t.clinicId, t.userId),
+    unique("memberships_clinic_id_id_key").on(t.clinicId, t.id),
+    index("memberships_user_id_idx").on(t.userId),
+    check(
+      "memberships_role_check",
+      sql`${t.role} in ('owner', 'admin', 'doctor', 'assistant', 'accountant')`,
+    ),
+  ],
+)
+
+export const doctorProfiles = app.table(
+  "doctor_profiles",
+  {
+    membershipId: uuid("membership_id").primaryKey(),
+    clinicId: uuid("clinic_id").notNull(),
+    title: text("title"),
+    specialty: text("specialty"),
+    calendarColor: text("calendar_color"),
+    /** Commission in basis points (1250 = 12.50 %). */
+    commissionRateBp: integer("commission_rate_bp"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    foreignKey({
+      name: "doctor_profiles_membership_fk",
+      columns: [t.clinicId, t.membershipId],
+      foreignColumns: [memberships.clinicId, memberships.id],
+    }).onDelete("cascade"),
+  ],
+)
+
+/** Treatment chairs. */
+export const units = app.table(
+  "units",
+  {
+    id: id(),
+    clinicId: uuid("clinic_id").notNull(),
+    branchId: uuid("branch_id").notNull(),
+    name: text("name").notNull(),
+    isActive: boolean("is_active").notNull().default(true),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    foreignKey({
+      name: "units_branch_fk",
+      columns: [t.clinicId, t.branchId],
+      foreignColumns: [branches.clinicId, branches.id],
+    }).onDelete("cascade"),
+    index("units_clinic_id_branch_id_idx").on(t.clinicId, t.branchId),
+    // Lets appointments reference a unit of the same clinic *and* branch.
+    unique("units_clinic_id_branch_id_id_key").on(t.clinicId, t.branchId, t.id),
+  ],
+)
+
+/** Per-clinic gapless counters (patient file number, invoice number …). */
+export const clinicCounters = app.table(
+  "clinic_counters",
+  {
+    clinicId: uuid("clinic_id")
+      .notNull()
+      .references(() => clinics.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    value: bigint("value", { mode: "number" }).notNull().default(0),
+  },
+  (t) => [primaryKey({ name: "clinic_counters_pkey", columns: [t.clinicId, t.name] })],
+)
+
+export const invitations = app.table(
+  "invitations",
+  {
+    id: id(),
+    clinicId: uuid("clinic_id")
+      .notNull()
+      .references(() => clinics.id, { onDelete: "cascade" }),
+    email: citext("email").notNull(),
+    role: text("role").$type<ClinicRole>().notNull(),
+    branchIds: uuid("branch_ids")
+      .array()
+      .notNull()
+      .default(sql`'{}'::uuid[]`),
+    tokenHash: text("token_hash").notNull(),
+    invitedBy: uuid("invited_by").references(() => users.id, { onDelete: "set null" }),
+    expiresAt: tstz("expires_at").notNull(),
+    acceptedAt: tstz("accepted_at"),
+    revokedAt: tstz("revoked_at"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("invitations_token_hash_key").on(t.tokenHash),
+    index("invitations_clinic_id_idx").on(t.clinicId),
+    check(
+      "invitations_role_check",
+      sql`${t.role} in ('owner', 'admin', 'doctor', 'assistant', 'accountant')`,
+    ),
+  ],
+)

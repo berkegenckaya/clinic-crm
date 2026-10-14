@@ -1,0 +1,62 @@
+import type { Permission } from "@clinic/contracts"
+import {
+  Building2,
+  CalendarDays,
+  ClipboardList,
+  LayoutDashboard,
+  type LucideIcon,
+  MessageSquareText,
+  Package,
+  PieChart,
+  Settings,
+  ShieldCheck,
+  UserRound,
+  Users,
+  Wallet,
+} from "lucide-react"
+
+export type NavItem = {
+  title: string
+  href: string
+  icon: LucideIcon
+  /** Hidden when the current role lacks it (UI only; the API enforces). */
+  permission?: Permission
+  /** Planned module: shown disabled with a "Yakında" badge, no fake data. */
+  soon?: boolean
+}
+
+export const MAIN_NAV: NavItem[] = [
+  { title: "Gösterge paneli", href: "/dashboard", icon: LayoutDashboard },
+  {
+    title: "Randevular",
+    href: "/appointments",
+    icon: CalendarDays,
+    permission: "appointments.read",
+  },
+  { title: "Hastalar", href: "/patients", icon: UserRound, permission: "patients.read" },
+  {
+    title: "Tedaviler",
+    href: "/treatments",
+    icon: ClipboardList,
+    permission: "clinical.read",
+  },
+  { title: "Finans", href: "/finance", icon: Wallet, permission: "finance.read", soon: true },
+  { title: "Stok", href: "/inventory", icon: Package, soon: true },
+  { title: "İletişim", href: "/messages", icon: MessageSquareText, soon: true },
+  { title: "Raporlar", href: "/reports", icon: PieChart, permission: "reports.view", soon: true },
+]
+
+export const CLINIC_NAV: NavItem[] = [
+  { title: "Ekip", href: "/team", icon: Users },
+  { title: "Şubeler ve üniteler", href: "/branches", icon: Building2 },
+  { title: "Klinik ayarları", href: "/settings", icon: Settings },
+]
+
+export const ACCOUNT_NAV: NavItem[] = [{ title: "Güvenlik", href: "/security", icon: ShieldCheck }]
+
+/** Breadcrumb title for a path (first matching nav prefix). */
+export function titleFor(pathname: string): string | undefined {
+  return [...MAIN_NAV, ...CLINIC_NAV, ...ACCOUNT_NAV].find(
+    (i) => pathname === i.href || pathname.startsWith(`${i.href}/`),
+  )?.title
+}

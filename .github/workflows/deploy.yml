@@ -1,0 +1,118 @@
+name: Deploy
+
+# main → CI → staging (automatic) → production (manual approval in the
+# GitHub Environment "production"). One image per commit, built once, promoted
+# unchanged. docs/KURULUM.md lists the GitHub Environment variables/secrets.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      setup:
+        description: "First deploy on a fresh host: proxy, accessories, DB roles (db-bootstrap.sh)"
+        type: boolean
+        default: false
+      rollback_to:
+        description: "Roll production back to this version (commit SHA); skips build"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  id-token: write # GitHub OIDC → AWS role, no stored AWS keys
+
+jobs:
+  ci:
+    if: inputs.rollback_to == ''
+    uses: ./.github/workflows/ci.yml
+
+  staging:
+    needs: ci
+    environment: staging
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    concurrency: { group: deploy-staging, cancel-in-progress: false }
+    env:
+      KAMAL_HOST: ${{ vars.KAMAL_HOST }}
+      LOG_GROUP: ${{ vars.LOG_GROUP }}
+      APP_HOST: ${{ vars.APP_HOST }}
+      ADMIN_HOST: ${{ vars.ADMIN_HOST }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/kamal-setup
+        with:
+          role-arn: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          ssh-key: ${{ secrets.DEPLOY_SSH_KEY }}
+          host: ${{ vars.KAMAL_HOST }}
+      - name: Build and push image (arm64)
+        run: kamal build push -c infra/kamal/deploy.yml -d staging --version ${{ github.sha }}
+      # Fresh host: proxy + accessories first, then roles/schema, then the
+      # normal migrate + deploy steps below.
+      - name: First-time host setup
+        if: inputs.setup
+        run: |
+          kamal proxy boot -c infra/kamal/deploy.yml -d staging
+          kamal accessory boot all -c infra/kamal/deploy.yml -d staging
+          infra/scripts/db-bootstrap.sh staging "${{ vars.KAMAL_HOST }}"
+      - name: Migrate database
+        run: infra/scripts/migrate.sh staging "${{ vars.KAMAL_HOST }}" "$ECR_REGISTRY/clinic-crm/api:${{ github.sha }}"
+      - name: Deploy
+        run: kamal deploy -c infra/kamal/deploy.yml -d staging --skip-push --version ${{ github.sha }}
+      - name: Smoke test
+        run: curl --fail --silent --show-error --retry 5 --retry-all-errors "https://${{ vars.APP_HOST }}/api/v1/ready"
+
+  production:
+    needs: staging
+    environment: production # required reviewers configured in GitHub
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    concurrency: { group: deploy-production, cancel-in-progress: false }
+    env:
+      KAMAL_HOST: ${{ vars.KAMAL_HOST }}
+      LOG_GROUP: ${{ vars.LOG_GROUP }}
+      APP_HOST: ${{ vars.APP_HOST }}
+      ADMIN_HOST: ${{ vars.ADMIN_HOST }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/kamal-setup
+        with:
+          role-arn: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          ssh-key: ${{ secrets.DEPLOY_SSH_KEY }}
+          host: ${{ vars.KAMAL_HOST }}
+      # Fresh host: proxy + accessories first, then roles/schema, then the
+      # normal migrate + deploy steps below.
+      - name: First-time host setup
+        if: inputs.setup
+        run: |
+          kamal proxy boot -c infra/kamal/deploy.yml -d production
+          kamal accessory boot all -c infra/kamal/deploy.yml -d production
+          infra/scripts/db-bootstrap.sh production "${{ vars.KAMAL_HOST }}"
+      # Only backward-compatible (expand/contract) migrations, so the old
+      # version keeps working while the new one starts (CLAUDE.md).
+      - name: Migrate database
+        run: infra/scripts/migrate.sh production "${{ vars.KAMAL_HOST }}" "$ECR_REGISTRY/clinic-crm/api:${{ github.sha }}"
+      - name: Deploy (same image as staging)
+        run: kamal deploy -c infra/kamal/deploy.yml -d production --skip-push --version ${{ github.sha }}
+      - name: Smoke test
+        run: curl --fail --silent --show-error --retry 5 --retry-all-errors "https://${{ vars.APP_HOST }}/api/v1/ready"
+
+  rollback:
+    if: inputs.rollback_to != ''
+    environment: production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency: { group: deploy-production, cancel-in-progress: false }
+    env:
+      KAMAL_HOST: ${{ vars.KAMAL_HOST }}
+      LOG_GROUP: ${{ vars.LOG_GROUP }}
+      APP_HOST: ${{ vars.APP_HOST }}
+      ADMIN_HOST: ${{ vars.ADMIN_HOST }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/kamal-setup
+        with:
+          role-arn: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          ssh-key: ${{ secrets.DEPLOY_SSH_KEY }}
+          host: ${{ vars.KAMAL_HOST }}
+      - name: Roll back
+        run: kamal rollback -c infra/kamal/deploy.yml -d production "${{ inputs.rollback_to }}"

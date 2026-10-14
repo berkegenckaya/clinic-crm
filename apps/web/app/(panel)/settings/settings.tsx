@@ -1,0 +1,289 @@
+"use client"
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { LifeBuoy } from "lucide-react"
+import { useSearchParams } from "next/navigation"
+import { useState } from "react"
+import { toast } from "sonner"
+import { AuditList } from "@/components/audit-list"
+import { PageHeader } from "@/components/page-header"
+import { CatalogSettings } from "@/components/treatment/catalog-settings"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { Input } from "@/components/ui/input"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { Skeleton } from "@/components/ui/skeleton"
+import { Spinner } from "@/components/ui/spinner"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { useCan } from "@/hooks/use-me"
+import { api } from "@/lib/api"
+import { errorMessage } from "@/lib/errors"
+import { formatDateTime } from "@/lib/format"
+import type { Clinic, SupportGrant } from "@/lib/types"
+
+function ClinicForm({ clinic, canEdit }: { clinic: Clinic; canEdit: boolean }) {
+  const queryClient = useQueryClient()
+  const [name, setName] = useState(clinic.name)
+  const [scope, setScope] = useState(clinic.settings.doctorPatientScope ?? "all")
+  const [slot, setSlot] = useState(String(clinic.settings.slotMinutes ?? 15))
+  const save = useMutation({
+    mutationFn: () =>
+      api.patch<Clinic>("/clinic", {
+        name: name.trim(),
+        settings: { doctorPatientScope: scope, slotMinutes: Number(slot) },
+      }),
+    onSuccess: (c) => {
+      queryClient.setQueryData(["clinic"], c)
+      queryClient.invalidateQueries({ queryKey: ["me"] })
+      toast.success("Klinik ayarları kaydedildi")
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  })
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Klinik bilgileri</CardTitle>
+        <CardDescription>Saat dilimi: {clinic.timezone}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <form
+          className="grid gap-5"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (name.trim()) save.mutate()
+          }}
+        >
+          <FieldGroup>
+            <Field>
+              <FieldLabel htmlFor="c-name">Klinik adı</FieldLabel>
+              <Input
+                id="c-name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                disabled={!canEdit}
+                maxLength={120}
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="c-scope">Hekimler hangi hastaları görür?</FieldLabel>
+              <Select
+                value={scope}
+                onValueChange={(v) => setScope(v as "all" | "own")}
+                disabled={!canEdit}
+              >
+                <SelectTrigger id="c-scope" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Kliniğin tüm hastaları</SelectItem>
+                  <SelectItem value="own">Yalnız kendi hastaları</SelectItem>
+                </SelectContent>
+              </Select>
+              <FieldDescription>
+                Yönetici ve klinik sahibi her zaman tüm hastaları görür.
+              </FieldDescription>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="c-slot">Takvim aralığı</FieldLabel>
+              <Select value={slot} onValueChange={setSlot} disabled={!canEdit}>
+                <SelectTrigger id="c-slot" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {["10", "15", "20", "30"].map((m) => (
+                    <SelectItem key={m} value={m}>
+                      {m} dakika
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <FieldDescription>Randevu takviminde her satırın süresi.</FieldDescription>
+            </Field>
+          </FieldGroup>
+          {canEdit ? (
+            <div>
+              <Button type="submit" disabled={save.isPending || !name.trim()}>
+                {save.isPending ? <Spinner /> : null}
+                Kaydet
+              </Button>
+            </div>
+          ) : null}
+        </form>
+      </CardContent>
+    </Card>
+  )
+}
+
+function SupportAccess() {
+  const queryClient = useQueryClient()
+  const [hours, setHours] = useState("24")
+  const [reason, setReason] = useState("")
+  const grants = useQuery({
+    queryKey: ["support-grants"],
+    queryFn: () => api.get<SupportGrant[]>("/support-grants"),
+  })
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ["support-grants"] })
+  const grant = useMutation({
+    mutationFn: () =>
+      api.post("/support-grants", {
+        hours: Number(hours),
+        scope: "read",
+        reason: reason.trim() || undefined,
+      }),
+    onSuccess: () => {
+      setReason("")
+      refresh()
+      toast.success("Destek erişimi verildi")
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  })
+  const revoke = useMutation({
+    mutationFn: (id: string) => api.delete(`/support-grants/${id}`),
+    onSuccess: () => {
+      refresh()
+      toast.success("Destek erişimi kaldırıldı")
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  })
+  const active = (g: SupportGrant) => !g.revokedAt && new Date(g.expiresAt) > new Date()
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <LifeBuoy className="size-4 text-primary" /> Destek erişimi
+        </CardTitle>
+        <CardDescription>
+          Destek ekibimiz hasta verilerinizi yalnız sizin verdiğiniz süreli izinle, salt okunur
+          görebilir. Her erişim kayıt geçmişine yazılır.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-5">
+        <div className="grid gap-3 sm:grid-cols-[10rem_1fr_auto] sm:items-end">
+          <Field>
+            <FieldLabel htmlFor="s-hours">Süre</FieldLabel>
+            <Select value={hours} onValueChange={setHours}>
+              <SelectTrigger id="s-hours" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {["1", "4", "24", "72"].map((h) => (
+                  <SelectItem key={h} value={h}>
+                    {h} saat
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="s-reason">Neden (isteğe bağlı)</FieldLabel>
+            <Input
+              id="s-reason"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              maxLength={500}
+            />
+          </Field>
+          <Button onClick={() => grant.mutate()} disabled={grant.isPending}>
+            {grant.isPending ? <Spinner /> : null}
+            İzin ver
+          </Button>
+        </div>
+        {grants.isPending ? (
+          <Skeleton className="h-16" />
+        ) : grants.data?.length ? (
+          <ul className="divide-y rounded-lg border">
+            {grants.data.map((g) => (
+              <li key={g.id} className="flex flex-wrap items-center gap-3 px-3 py-2.5 text-sm">
+                <div className="grid flex-1 gap-0.5">
+                  <span>{g.reason || "Neden belirtilmedi"}</span>
+                  <span className="text-xs text-muted-foreground">
+                    {formatDateTime(g.createdAt)} → {formatDateTime(g.expiresAt)}
+                  </span>
+                </div>
+                {active(g) ? (
+                  <>
+                    <Badge variant="secondary">Aktif</Badge>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => revoke.mutate(g.id)}
+                      disabled={revoke.isPending}
+                    >
+                      Kaldır
+                    </Button>
+                  </>
+                ) : (
+                  <Badge variant="outline">{g.revokedAt ? "Kaldırıldı" : "Süresi doldu"}</Badge>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-muted-foreground">Şimdiye kadar destek erişimi verilmedi.</p>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
+export function Settings() {
+  const canEdit = useCan("clinic.settings.manage")
+  const canSupport = useCan("support.grant")
+  const canAudit = useCan("audit.read")
+  const canCatalog = useCan("clinical.read")
+  const tab = useSearchParams().get("tab") ?? "general"
+  const clinic = useQuery({ queryKey: ["clinic"], queryFn: () => api.get<Clinic>("/clinic") })
+
+  return (
+    <>
+      <PageHeader
+        title="Klinik ayarları"
+        description="Klinik bilgileri, tedavi kataloğu, destek erişimi ve kayıt geçmişi."
+      />
+      <Tabs defaultValue={tab} className="max-w-4xl">
+        <TabsList>
+          <TabsTrigger value="general">Genel</TabsTrigger>
+          {canCatalog ? <TabsTrigger value="catalog">Tedavi kataloğu</TabsTrigger> : null}
+          {canSupport ? <TabsTrigger value="support">Destek erişimi</TabsTrigger> : null}
+          {canAudit ? <TabsTrigger value="audit">Kayıt geçmişi</TabsTrigger> : null}
+        </TabsList>
+        <TabsContent value="general" className="mt-4">
+          {clinic.data ? (
+            <ClinicForm clinic={clinic.data} canEdit={canEdit} />
+          ) : (
+            <Skeleton className="h-64" />
+          )}
+        </TabsContent>
+        {canCatalog ? (
+          <TabsContent value="catalog" className="mt-4">
+            <CatalogSettings />
+          </TabsContent>
+        ) : null}
+        {canSupport ? (
+          <TabsContent value="support" className="mt-4">
+            <SupportAccess />
+          </TabsContent>
+        ) : null}
+        {canAudit ? (
+          <TabsContent value="audit" className="mt-4">
+            <Card>
+              <CardContent>
+                <AuditList />
+              </CardContent>
+            </Card>
+          </TabsContent>
+        ) : null}
+      </Tabs>
+    </>
+  )
+}

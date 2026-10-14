@@ -1,0 +1,9 @@
+# Production: database is RDS (DATABASE_URL from SSM); Swagger stays off.
+proxy:
+  hosts:
+    - <%= ENV.fetch("APP_HOST") %>
+    - <%= ENV.fetch("ADMIN_HOST") %>
+
+env:
+  clear:
+    APP_ORIGIN: https://<%= ENV.fetch("APP_HOST") %>

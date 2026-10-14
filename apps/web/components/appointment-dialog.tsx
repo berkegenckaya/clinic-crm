@@ -1,0 +1,406 @@
+"use client"
+
+import { useQueryClient } from "@tanstack/react-query"
+import { TriangleAlert } from "lucide-react"
+import { useState } from "react"
+import { toast } from "sonner"
+import { type PickedPatient, PatientPicker } from "@/components/patient-picker"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
+import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { Input } from "@/components/ui/input"
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { Spinner } from "@/components/ui/spinner"
+import { Textarea } from "@/components/ui/textarea"
+import { api, ApiError } from "@/lib/api"
+import {
+  addMinutes,
+  DURATIONS,
+  fromDateParam,
+  hhmm,
+  minutesOfDay,
+  startOfDay,
+  timeOf,
+  toDateParam,
+} from "@/lib/calendar"
+import { errorMessage } from "@/lib/errors"
+import type { Appointment, AppointmentConflict, Branch, Member, Unit } from "@/lib/types"
+
+const NONE = "__none"
+
+export type AppointmentDraft = {
+  date: Date
+  startMinutes: number
+  duration?: number
+  unitId?: string
+  doctorId?: string
+  patient?: PickedPatient
+}
+
+export type CalendarResources = {
+  branches: Branch[]
+  units: Unit[]
+  doctors: Member[]
+  slotMinutes: number
+}
+
+/**
+ * Creates or updates an appointment. An overlap answer (409) turns into a
+ * confirmation; "Yine de kaydet" repeats the request with force (K-019).
+ */
+export function useSaveAppointment() {
+  const queryClient = useQueryClient()
+  const [pending, setPending] = useState<{
+    conflicts: AppointmentConflict[]
+    retry: () => Promise<boolean>
+    resolve: (saved: boolean) => void
+  } | null>(null)
+
+  const send = async (id: string | null, body: Record<string, unknown>): Promise<boolean> => {
+    try {
+      if (id) await api.patch<Appointment>(`/appointments/${id}`, body)
+      else await api.post<Appointment>("/appointments", body)
+      await queryClient.invalidateQueries({ queryKey: ["appointments"] })
+      return true
+    } catch (e) {
+      if (e instanceof ApiError && e.code === "APPOINTMENT_OVERLAP" && !body.force) {
+        return new Promise<boolean>((resolve) =>
+          setPending({
+            conflicts: (e.body?.conflicts as AppointmentConflict[]) ?? [],
+            retry: () => send(id, { ...body, force: true }),
+            resolve,
+          }),
+        )
+      }
+      toast.error(errorMessage(e))
+      if (e instanceof ApiError && e.code === "VERSION_CONFLICT")
+        await queryClient.invalidateQueries({ queryKey: ["appointments"] })
+      return false
+    }
+  }
+
+  const confirm = (
+    <AlertDialog
+      open={!!pending}
+      onOpenChange={(o) => {
+        if (!o && pending) {
+          pending.resolve(false)
+          setPending(null)
+        }
+      }}
+    >
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogMedia className="bg-chart-3/15 text-chart-3">
+            <TriangleAlert />
+          </AlertDialogMedia>
+          <AlertDialogTitle>Bu saatte başka randevu var</AlertDialogTitle>
+          <AlertDialogDescription asChild>
+            <ul className="grid gap-1">
+              {pending?.conflicts.map((c) => (
+                <li key={c.id}>
+                  {timeOf(c.startsAt)}–{timeOf(c.endsAt)} ·{" "}
+                  {[c.unit && "aynı ünit", c.doctor && "aynı hekim"].filter(Boolean).join(", ")}
+                </li>
+              ))}
+            </ul>
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Vazgeç</AlertDialogCancel>
+          <AlertDialogAction
+            onClick={async () => {
+              const p = pending
+              setPending(null)
+              if (p) p.resolve(await p.retry())
+            }}
+          >
+            Yine de kaydet
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  )
+
+  return { save: send, confirm }
+}
+
+function timeOptions(slot: number, current: number): number[] {
+  const out: number[] = []
+  for (let m = 6 * 60; m <= 23 * 60; m += slot) out.push(m)
+  if (!out.includes(current)) out.push(current)
+  return out.sort((a, b) => a - b)
+}
+
+export function AppointmentDialog({
+  open,
+  onOpenChange,
+  appointment,
+  draft,
+  resources,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  /** Edit this appointment; otherwise create from `draft`. */
+  appointment?: Appointment | null
+  draft?: AppointmentDraft | null
+  resources: CalendarResources
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{appointment ? "Randevuyu düzenle" : "Yeni randevu"}</DialogTitle>
+          <DialogDescription>
+            {appointment
+              ? `${appointment.patient.firstName} ${appointment.patient.lastName}`
+              : "Hasta, saat ve ünit seçin."}
+          </DialogDescription>
+        </DialogHeader>
+        {open ? (
+          <AppointmentForm
+            key={appointment?.id ?? "new"}
+            appointment={appointment ?? null}
+            draft={draft ?? null}
+            resources={resources}
+            onDone={() => onOpenChange(false)}
+          />
+        ) : null}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function AppointmentForm({
+  appointment,
+  draft,
+  resources,
+  onDone,
+}: {
+  appointment: Appointment | null
+  draft: AppointmentDraft | null
+  resources: CalendarResources
+  onDone: () => void
+}) {
+  const { branches, units, doctors, slotMinutes } = resources
+  const activeUnits = units.filter((u) => u.isActive || u.id === appointment?.unitId)
+  const start = appointment ? new Date(appointment.startsAt) : null
+
+  const [patient, setPatient] = useState<PickedPatient | null>(
+    appointment ? { id: appointment.patientId, ...appointment.patient } : (draft?.patient ?? null),
+  )
+  const [date, setDate] = useState(toDateParam(start ?? draft?.date ?? new Date()))
+  const [startMinutes, setStartMinutes] = useState(
+    start ? minutesOfDay(start) : (draft?.startMinutes ?? 9 * 60),
+  )
+  const [duration, setDuration] = useState(
+    appointment
+      ? Math.round((Date.parse(appointment.endsAt) - Date.parse(appointment.startsAt)) / 60_000)
+      : (draft?.duration ?? 30),
+  )
+  const [unitId, setUnitId] = useState(
+    appointment?.unitId ?? draft?.unitId ?? activeUnits[0]?.id ?? "",
+  )
+  const [doctorId, setDoctorId] = useState(appointment?.doctorId ?? draft?.doctorId ?? NONE)
+  const [title, setTitle] = useState(appointment?.title ?? "")
+  const [notes, setNotes] = useState(appointment?.notes ?? "")
+  const [busy, setBusy] = useState(false)
+  const [tried, setTried] = useState(false)
+  const { save, confirm } = useSaveAppointment()
+
+  const durations = DURATIONS.includes(duration)
+    ? DURATIONS
+    : [...DURATIONS, duration].sort((a, b) => a - b)
+  const branchesWithUnits = branches.filter((b) => activeUnits.some((u) => u.branchId === b.id))
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setTried(true)
+    if (!patient || !unitId) return
+    const startsAt = addMinutes(startOfDay(fromDateParam(date)), startMinutes)
+    const body: Record<string, unknown> = {
+      unitId,
+      doctorId: doctorId === NONE ? (appointment ? null : undefined) : doctorId,
+      startsAt: startsAt.toISOString(),
+      endsAt: addMinutes(startsAt, duration).toISOString(),
+      title: title.trim() || (appointment ? null : undefined),
+      notes: notes.trim() || (appointment ? null : undefined),
+    }
+    if (appointment) body.version = appointment.version
+    else body.patientId = patient.id
+    setBusy(true)
+    const ok = await save(appointment?.id ?? null, body)
+    setBusy(false)
+    if (ok) {
+      toast.success(appointment ? "Randevu güncellendi" : "Randevu oluşturuldu")
+      onDone()
+    }
+  }
+
+  return (
+    <form onSubmit={submit} noValidate className="grid gap-5">
+      <FieldGroup className="grid gap-4 sm:grid-cols-2">
+        <Field className="sm:col-span-2" data-invalid={tried && !patient}>
+          <FieldLabel htmlFor="ap-patient">Hasta</FieldLabel>
+          {appointment ? (
+            <Input
+              id="ap-patient"
+              disabled
+              value={`${appointment.patient.firstName} ${appointment.patient.lastName}`}
+            />
+          ) : (
+            <PatientPicker
+              id="ap-patient"
+              value={patient}
+              onChange={setPatient}
+              invalid={tried && !patient}
+            />
+          )}
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="ap-date">Tarih</FieldLabel>
+          <Input
+            id="ap-date"
+            type="date"
+            value={date}
+            onChange={(e) => e.target.value && setDate(e.target.value)}
+          />
+        </Field>
+        <div className="grid grid-cols-2 gap-2">
+          <Field>
+            <FieldLabel htmlFor="ap-time">Saat</FieldLabel>
+            <Select value={String(startMinutes)} onValueChange={(v) => setStartMinutes(Number(v))}>
+              <SelectTrigger id="ap-time" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent className="max-h-72">
+                {timeOptions(slotMinutes, startMinutes).map((m) => (
+                  <SelectItem key={m} value={String(m)}>
+                    {hhmm(m)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="ap-duration">Süre</FieldLabel>
+            <Select value={String(duration)} onValueChange={(v) => setDuration(Number(v))}>
+              <SelectTrigger id="ap-duration" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {durations.map((d) => (
+                  <SelectItem key={d} value={String(d)}>
+                    {d < 60
+                      ? `${d} dk`
+                      : d % 60
+                        ? `${Math.floor(d / 60)} sa ${d % 60} dk`
+                        : `${d / 60} saat`}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+        </div>
+        <Field data-invalid={tried && !unitId}>
+          <FieldLabel htmlFor="ap-unit">Ünit</FieldLabel>
+          <Select value={unitId} onValueChange={setUnitId}>
+            <SelectTrigger id="ap-unit" className="w-full" aria-invalid={tried && !unitId}>
+              <SelectValue placeholder="Ünit seçin" />
+            </SelectTrigger>
+            <SelectContent>
+              {branchesWithUnits.map((b) => (
+                <SelectGroup key={b.id}>
+                  {branchesWithUnits.length > 1 ? <SelectLabel>{b.name}</SelectLabel> : null}
+                  {activeUnits
+                    .filter((u) => u.branchId === b.id)
+                    .map((u) => (
+                      <SelectItem key={u.id} value={u.id}>
+                        {u.name}
+                      </SelectItem>
+                    ))}
+                </SelectGroup>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="ap-doctor">Hekim</FieldLabel>
+          <Select value={doctorId} onValueChange={setDoctorId}>
+            <SelectTrigger id="ap-doctor" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={NONE}>Atanmadı</SelectItem>
+              {doctors.map((d) => (
+                <SelectItem key={d.id} value={d.id}>
+                  {d.fullName}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+        <Field className="sm:col-span-2">
+          <FieldLabel htmlFor="ap-title">İşlem</FieldLabel>
+          <Input
+            id="ap-title"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            maxLength={200}
+            placeholder="Örn. Kontrol, dolgu, kanal tedavisi"
+          />
+        </Field>
+        <Field className="sm:col-span-2">
+          <FieldLabel htmlFor="ap-notes">Not</FieldLabel>
+          <Textarea
+            id="ap-notes"
+            rows={2}
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            maxLength={2000}
+          />
+        </Field>
+      </FieldGroup>
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onDone}>
+          Vazgeç
+        </Button>
+        <Button type="submit" disabled={busy}>
+          {busy ? <Spinner /> : null}
+          Kaydet
+        </Button>
+      </DialogFooter>
+      {confirm}
+    </form>
+  )
+}
+
+/** Duration in minutes between two ISO times. */
+export const durationOf = (a: Pick<Appointment, "startsAt" | "endsAt">) =>
+  Math.round((Date.parse(a.endsAt) - Date.parse(a.startsAt)) / 60_000)

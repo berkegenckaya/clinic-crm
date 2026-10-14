@@ -1,0 +1,144 @@
+import type { ClinicRole, Permission } from "@clinic/contracts"
+
+// Response shapes of the API. Request shapes come from @clinic/contracts;
+// responses are not in the OpenAPI document yet (docs/BACKLOG.md).
+
+export type Me = {
+  user: {
+    id: string
+    email: string
+    fullName: string
+    emailVerified: boolean
+    totpEnabled: boolean
+  }
+  clinics: { clinicId: string; clinicName: string; clinicStatus: string; role: ClinicRole }[]
+  currentClinicId: string | null
+  role: ClinicRole | null
+  permissions: Permission[]
+  mfaVerified: boolean
+  mfaRequired: boolean
+}
+
+export type Clinic = {
+  id: string
+  name: string
+  slug: string
+  timezone: string
+  status: "trial" | "active" | "suspended" | "cancelled"
+  trialEndsAt: string | null
+  settings: { doctorPatientScope?: "all" | "own"; slotMinutes?: 10 | 15 | 20 | 30 }
+}
+
+export type WorkingHours = Partial<
+  Record<"1" | "2" | "3" | "4" | "5" | "6" | "7", { open: string; close: string }[]>
+>
+
+export type Branch = {
+  id: string
+  name: string
+  phoneE164: string | null
+  address: string | null
+  workingHours: WorkingHours
+  isActive: boolean
+}
+
+export type Unit = { id: string; branchId: string; name: string; isActive: boolean }
+
+export type Member = {
+  id: string
+  userId: string
+  fullName: string
+  email: string
+  role: ClinicRole
+  branchIds: string[]
+  isActive: boolean
+}
+
+export type PatientListItem = {
+  id: string
+  fileNo: number
+  firstName: string
+  lastName: string
+  phoneE164: string | null
+  createdAt: string
+}
+
+export type Patient = PatientListItem & {
+  email: string | null
+  birthDate: string | null
+  gender: "female" | "male" | "other" | null
+  address: string | null
+  source: string | null
+  referredBy: string | null
+  notes: string | null
+  kvkkConsentAt: string | null
+  marketingConsentAt: string | null
+  hasNationalId: boolean
+  version: number
+  updatedAt: string
+}
+
+export type Page<T> = { items: T[]; nextCursor: string | null }
+
+export type PatientStats = {
+  total: number
+  last30Days: number
+  previous30Days: number
+  monthly: { month: string; count: number }[]
+}
+
+export type SupportGrant = {
+  id: string
+  scope: "read" | "write"
+  reason: string | null
+  expiresAt: string
+  revokedAt: string | null
+  createdAt: string
+}
+
+export type AuditEntry = {
+  id: number
+  occurredAt: string
+  actorType: "user" | "platform" | "system" | "anonymous"
+  actorId: string | null
+  action: string
+  entityType: string | null
+  patientId: string | null
+  meta: Record<string, unknown>
+}
+
+export type AppointmentStatus = "scheduled" | "completed" | "cancelled" | "no_show"
+
+export type Appointment = {
+  id: string
+  branchId: string
+  unitId: string
+  doctorId: string | null
+  doctorName: string | null
+  patientId: string
+  patient: { fileNo: number; firstName: string; lastName: string; phoneE164: string | null }
+  startsAt: string
+  endsAt: string
+  status: AppointmentStatus
+  title: string | null
+  notes: string | null
+  version: number
+  createdAt: string
+}
+
+export type AppointmentConflict = {
+  id: string
+  unitId: string
+  doctorId: string | null
+  startsAt: string
+  endsAt: string
+  unit: boolean
+  doctor: boolean
+}
+
+export type AnamnesisRecord = {
+  id: string
+  data: import("@clinic/contracts").AnamnesisData
+  recordedByName: string | null
+  createdAt: string
+}

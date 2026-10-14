@@ -1,0 +1,5 @@
+pnpm-lock.yaml
+**/dist/
+**/.next/
+packages/db/drizzle/
+packages/contracts/openapi.json

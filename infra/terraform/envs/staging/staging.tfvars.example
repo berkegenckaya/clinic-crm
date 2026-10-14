@@ -1,0 +1,6 @@
+# Copy to staging.tfvars (gitignored).
+app_host              = "app.staging.example.com"
+admin_host            = "admin.staging.example.com"
+cloudflare_zone_id    = "<zone id>"
+deploy_ssh_public_key = "ssh-ed25519 AAAA... deploy@clinic-crm"
+github_repo           = "<owner>/clinic-crm"

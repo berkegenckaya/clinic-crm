@@ -1,0 +1,24 @@
+# Staging: single small instance; Postgres runs as an accessory instead of RDS.
+proxy:
+  hosts:
+    - <%= ENV.fetch("APP_HOST") %>
+    - <%= ENV.fetch("ADMIN_HOST") %>
+
+env:
+  clear:
+    NODE_ENV: staging
+    APP_ORIGIN: https://<%= ENV.fetch("APP_HOST") %>
+    SWAGGER_ENABLED: "true"
+
+accessories:
+  postgres:
+    image: postgres:18-alpine
+    host: <%= ENV.fetch("KAMAL_HOST") %>
+    env:
+      clear:
+        POSTGRES_DB: clinic
+        POSTGRES_USER: postgres
+      secret:
+        - POSTGRES_PASSWORD
+    directories:
+      - data:/var/lib/postgresql

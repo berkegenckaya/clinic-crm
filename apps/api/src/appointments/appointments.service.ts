@@ -1,0 +1,284 @@
+import { ConflictException, Injectable } from "@nestjs/common"
+import { aliasedTable, and, asc, eq, gt, inArray, isNull, lt, ne, or, sql } from "drizzle-orm"
+import type {
+  CreateAppointmentInput,
+  ListAppointmentsInput,
+  UpdateAppointmentInput,
+} from "@clinic/contracts"
+import { appointments, memberships, patients, units, users } from "@clinic/db"
+import type { ClinicScopedActor } from "../common/actor.js"
+import { badRequest, conflict, notFound } from "../common/errors.js"
+import { AuditService } from "../audit/audit.service.js"
+import { DbService, type Tx } from "../db/db.service.js"
+
+/** Statuses that occupy the chair/doctor; cancelled and no-show free the slot. */
+const BLOCKING = ["scheduled", "completed"] as const
+/** Roles that can be the treating doctor of an appointment. */
+const TREATING_ROLES = ["owner", "admin", "doctor"] as const
+
+const doctorUser = aliasedTable(users, "doctor_user")
+
+const columns = {
+  id: appointments.id,
+  branchId: appointments.branchId,
+  unitId: appointments.unitId,
+  doctorId: appointments.doctorId,
+  doctorName: doctorUser.fullName,
+  patientId: appointments.patientId,
+  patient: {
+    fileNo: patients.fileNo,
+    firstName: patients.firstName,
+    lastName: patients.lastName,
+    phoneE164: patients.phoneE164,
+  },
+  startsAt: appointments.startsAt,
+  endsAt: appointments.endsAt,
+  status: appointments.status,
+  title: appointments.title,
+  notes: appointments.notes,
+  version: appointments.version,
+  createdAt: appointments.createdAt,
+}
+
+type Slot = {
+  unitId: string
+  doctorId: string | null
+  startsAt: Date
+  endsAt: Date
+  excludeId?: string
+}
+
+@Injectable()
+export class AppointmentsService {
+  constructor(
+    private readonly db: DbService,
+    private readonly audit: AuditService,
+  ) {}
+
+  private select(tx: Tx) {
+    return tx
+      .select(columns)
+      .from(appointments)
+      .innerJoin(
+        patients,
+        and(eq(patients.clinicId, appointments.clinicId), eq(patients.id, appointments.patientId)),
+      )
+      .leftJoin(
+        memberships,
+        and(
+          eq(memberships.clinicId, appointments.clinicId),
+          eq(memberships.id, appointments.doctorId),
+        ),
+      )
+      .leftJoin(doctorUser, eq(doctorUser.id, memberships.userId))
+  }
+
+  list(actor: ClinicScopedActor, input: ListAppointmentsInput) {
+    return this.db.tx(actor, (tx) =>
+      this.select(tx)
+        .where(
+          and(
+            lt(appointments.startsAt, new Date(input.to)),
+            gt(appointments.endsAt, new Date(input.from)),
+            isNull(patients.deletedAt),
+            input.branchId ? eq(appointments.branchId, input.branchId) : undefined,
+            input.patientId ? eq(appointments.patientId, input.patientId) : undefined,
+          ),
+        )
+        .orderBy(asc(appointments.startsAt))
+        .limit(2000),
+    )
+  }
+
+  get(actor: ClinicScopedActor, id: string) {
+    return this.db.tx(actor, async (tx) => {
+      const [a] = await this.select(tx).where(eq(appointments.id, id))
+      if (!a) throw notFound()
+      return a
+    })
+  }
+
+  create(actor: ClinicScopedActor, input: CreateAppointmentInput) {
+    return this.db.tx(actor, async (tx) => {
+      const unit = await this.unit(tx, input.unitId)
+      await this.assertPatient(tx, input.patientId)
+      if (input.doctorId) await this.assertDoctor(tx, input.doctorId)
+      const slot: Slot = {
+        unitId: unit.id,
+        doctorId: input.doctorId ?? null,
+        startsAt: new Date(input.startsAt),
+        endsAt: new Date(input.endsAt),
+      }
+      if (!input.force) await this.assertFree(tx, slot)
+
+      const [a] = await tx
+        .insert(appointments)
+        .values({
+          clinicId: actor.clinicId,
+          branchId: unit.branchId,
+          unitId: unit.id,
+          patientId: input.patientId,
+          doctorId: slot.doctorId,
+          startsAt: slot.startsAt,
+          endsAt: slot.endsAt,
+          title: input.title || null,
+          notes: input.notes || null,
+          createdBy: actor.userId,
+        })
+        .returning({ id: appointments.id })
+      await this.audit.record(tx, actor, {
+        action: "appointment.create",
+        entityType: "appointment",
+        entityId: a!.id,
+        patientId: input.patientId,
+        meta: { forced: !!input.force },
+      })
+      const [view] = await this.select(tx).where(eq(appointments.id, a!.id))
+      return view!
+    })
+  }
+
+  update(actor: ClinicScopedActor, id: string, input: UpdateAppointmentInput) {
+    return this.db.tx(actor, async (tx) => {
+      const [current] = await tx.select().from(appointments).where(eq(appointments.id, id))
+      if (!current) throw notFound()
+      if (current.version !== input.version) throw conflict("VERSION_CONFLICT")
+
+      const unit = input.unitId ? await this.unit(tx, input.unitId) : null
+      if (input.doctorId) await this.assertDoctor(tx, input.doctorId)
+      const slot: Slot = {
+        unitId: unit?.id ?? current.unitId,
+        doctorId: input.doctorId === undefined ? current.doctorId : input.doctorId,
+        startsAt: input.startsAt ? new Date(input.startsAt) : current.startsAt,
+        endsAt: input.endsAt ? new Date(input.endsAt) : current.endsAt,
+        excludeId: id,
+      }
+      if (slot.endsAt <= slot.startsAt) throw badRequest("VALIDATION_FAILED")
+      const status = input.status ?? current.status
+      const moved =
+        slot.unitId !== current.unitId ||
+        slot.doctorId !== current.doctorId ||
+        slot.startsAt.getTime() !== current.startsAt.getTime() ||
+        slot.endsAt.getTime() !== current.endsAt.getTime() ||
+        (status !== current.status && (BLOCKING as readonly string[]).includes(status))
+      if (moved && !input.force && (BLOCKING as readonly string[]).includes(status))
+        await this.assertFree(tx, slot)
+
+      const [a] = await tx
+        .update(appointments)
+        .set({
+          branchId: unit?.branchId,
+          unitId: unit?.id,
+          doctorId: input.doctorId,
+          startsAt: input.startsAt ? slot.startsAt : undefined,
+          endsAt: input.endsAt ? slot.endsAt : undefined,
+          status: input.status,
+          title: input.title === undefined ? undefined : input.title || null,
+          notes: input.notes === undefined ? undefined : input.notes || null,
+          version: sql`${appointments.version} + 1`,
+        })
+        .where(and(eq(appointments.id, id), eq(appointments.version, input.version)))
+        .returning({ id: appointments.id })
+      if (!a) throw conflict("VERSION_CONFLICT")
+      await this.audit.record(tx, actor, {
+        action: "appointment.update",
+        entityType: "appointment",
+        entityId: id,
+        patientId: current.patientId,
+        meta: {
+          fields: Object.keys(input).filter((k) => k !== "version" && k !== "force"),
+          status: input.status ?? null,
+          forced: !!input.force,
+        },
+      })
+      const [view] = await this.select(tx).where(eq(appointments.id, id))
+      return view!
+    })
+  }
+
+  remove(actor: ClinicScopedActor, id: string) {
+    return this.db.tx(actor, async (tx) => {
+      const [a] = await tx
+        .delete(appointments)
+        .where(eq(appointments.id, id))
+        .returning({ id: appointments.id, patientId: appointments.patientId })
+      if (!a) throw notFound()
+      await this.audit.record(tx, actor, {
+        action: "appointment.delete",
+        entityType: "appointment",
+        entityId: id,
+        patientId: a.patientId,
+      })
+    })
+  }
+
+  private async unit(tx: Tx, unitId: string) {
+    const [u] = await tx
+      .select({ id: units.id, branchId: units.branchId, isActive: units.isActive })
+      .from(units)
+      .where(eq(units.id, unitId))
+    if (!u?.isActive) throw badRequest("INVALID_UNIT")
+    return u
+  }
+
+  private async assertPatient(tx: Tx, patientId: string) {
+    const [p] = await tx
+      .select({ id: patients.id })
+      .from(patients)
+      .where(and(eq(patients.id, patientId), isNull(patients.deletedAt)))
+    if (!p) throw badRequest("INVALID_PATIENT")
+  }
+
+  private async assertDoctor(tx: Tx, membershipId: string) {
+    const [m] = await tx
+      .select({ id: memberships.id })
+      .from(memberships)
+      .where(
+        and(
+          eq(memberships.id, membershipId),
+          eq(memberships.isActive, true),
+          inArray(memberships.role, [...TREATING_ROLES]),
+        ),
+      )
+    if (!m) throw badRequest("INVALID_DOCTOR")
+  }
+
+  /**
+   * Overlaps are allowed but never silent (K-019): without `force` the API
+   * answers 409 with the clashing appointments so the UI can ask the user.
+   */
+  private async assertFree(tx: Tx, slot: Slot) {
+    const clashes = await tx
+      .select({
+        id: appointments.id,
+        unitId: appointments.unitId,
+        doctorId: appointments.doctorId,
+        startsAt: appointments.startsAt,
+        endsAt: appointments.endsAt,
+      })
+      .from(appointments)
+      .where(
+        and(
+          inArray(appointments.status, [...BLOCKING]),
+          lt(appointments.startsAt, slot.endsAt),
+          gt(appointments.endsAt, slot.startsAt),
+          slot.excludeId ? ne(appointments.id, slot.excludeId) : undefined,
+          or(
+            eq(appointments.unitId, slot.unitId),
+            slot.doctorId ? eq(appointments.doctorId, slot.doctorId) : undefined,
+          ),
+        ),
+      )
+      .limit(10)
+    if (clashes.length) {
+      throw new ConflictException({
+        code: "APPOINTMENT_OVERLAP",
+        conflicts: clashes.map((c) => ({
+          ...c,
+          unit: c.unitId === slot.unitId,
+          doctor: !!slot.doctorId && c.doctorId === slot.doctorId,
+        })),
+      })
+    }
+  }
+}

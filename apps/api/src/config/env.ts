@@ -1,0 +1,46 @@
+import { z } from "zod"
+
+const key32 = z
+  .string()
+  .refine((v) => Buffer.from(v, "base64").length === 32, "must be 32 bytes, base64 encoded")
+
+const envSchema = z.object({
+  NODE_ENV: z.enum(["development", "test", "staging", "production"]).default("development"),
+  PORT: z.coerce.number().int().default(4000),
+  /** Runtime connection as clinic_app (NOBYPASSRLS). */
+  DATABASE_URL: z.url(),
+  DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(50).default(10),
+  VALKEY_URL: z.url(),
+  /** HMAC key for access / MFA JWTs. */
+  JWT_SECRET: key32,
+  /** AES-256-GCM key for TOTP secrets and national ids. Moves to KMS later. */
+  DATA_ENCRYPTION_KEY: key32,
+  /** HMAC key for searchable hashes (national id). Never rotate without re-hashing. */
+  LOOKUP_HMAC_KEY: key32,
+  /** Public origin of the web app, used in e-mail links. */
+  APP_ORIGIN: z.url().default("http://localhost:3000"),
+  /** Swagger UI + openapi.json at /api/docs. Defaults to off in production. */
+  SWAGGER_ENABLED: z.enum(["true", "false"]).optional(),
+  /** Secure cookies everywhere except plain-http local development. */
+  COOKIE_SECURE: z
+    .enum(["true", "false"])
+    .default("true")
+    .transform((v) => v === "true"),
+})
+
+export type Env = z.infer<typeof envSchema>
+
+export const swaggerEnabled = (env: Env) =>
+  env.SWAGGER_ENABLED ? env.SWAGGER_ENABLED === "true" : env.NODE_ENV !== "production"
+
+export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
+  const parsed = envSchema.safeParse(source)
+  if (!parsed.success) {
+    // Names only: never print values, they are secrets.
+    const fields = parsed.error.issues.map((i) => i.path.join(".")).join(", ")
+    throw new Error(`Invalid environment: ${fields}`)
+  }
+  return parsed.data
+}
+
+export const ENV = Symbol("ENV")

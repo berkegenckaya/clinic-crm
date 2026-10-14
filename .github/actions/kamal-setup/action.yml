@@ -1,0 +1,45 @@
+name: Kamal setup
+description: AWS credentials (OIDC), ECR_REGISTRY env, Session Manager plugin, deploy SSH key, Kamal and an arm64 builder; starts the host if it is stopped.
+inputs:
+  role-arn: { description: IAM role to assume, required: true }
+  ssh-key: { description: Private key of the deploy user, required: true }
+  host: { description: EC2 instance id, required: true }
+runs:
+  using: composite
+  steps:
+    - uses: aws-actions/configure-aws-credentials@v4
+      id: aws
+      with:
+        role-to-assume: ${{ inputs.role-arn }}
+        aws-region: eu-central-1
+    - name: Registry for Kamal (ECR_REGISTRY)
+      shell: bash
+      run: echo "ECR_REGISTRY=${{ steps.aws.outputs.aws-account-id }}.dkr.ecr.eu-central-1.amazonaws.com" >> "$GITHUB_ENV"
+    - name: Session Manager plugin (SSH over SSM)
+      shell: bash
+      run: |
+        curl -fsSLo /tmp/ssm.deb https://s3.amazonaws.com/session-manager-downloads/plugin/latest/ubuntu_64bit/session-manager-plugin.deb
+        sudo dpkg -i /tmp/ssm.deb >/dev/null
+    - name: Deploy key
+      shell: bash
+      run: |
+        install -d -m 700 ~/.ssh
+        printf '%s\n' "${{ inputs.ssh-key }}" > ~/.ssh/id_ed25519
+        chmod 600 ~/.ssh/id_ed25519
+        printf 'Host i-*\n  StrictHostKeyChecking accept-new\n' > ~/.ssh/config
+    - uses: ruby/setup-ruby@v1
+      with: { ruby-version: "3.4" }
+    - name: Kamal
+      shell: bash
+      run: gem install kamal -v 2.12.0 --no-document >/dev/null
+    - uses: docker/setup-qemu-action@v3
+      with: { platforms: arm64 }
+    - uses: docker/setup-buildx-action@v3
+    - name: Start host if stopped (staging office hours)
+      shell: bash
+      run: |
+        state=$(aws ec2 describe-instances --instance-ids "${{ inputs.host }}" --query 'Reservations[0].Instances[0].State.Name' --output text)
+        if [ "$state" = stopped ]; then
+          aws ec2 start-instances --instance-ids "${{ inputs.host }}" >/dev/null
+          aws ec2 wait instance-status-ok --instance-ids "${{ inputs.host }}"
+        fi

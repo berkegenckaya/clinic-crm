@@ -1,0 +1,26 @@
+name: Restore drill
+
+# Weekly: restore production to the latest point in time into a throwaway RDS
+# instance, verify it, delete it (infra/scripts/restore-drill.sh, docs/DR.md).
+# Runs in "production-ops" (no reviewers) with a role that can only do this.
+on:
+  schedule:
+    - cron: "0 3 * * 0" # Sunday 06:00 Istanbul
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  drill:
+    environment: production-ops
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DRILL_ROLE_ARN }}
+          aws-region: eu-central-1
+      - run: infra/scripts/restore-drill.sh "${{ vars.KAMAL_HOST }}"

@@ -1,0 +1,33 @@
+import { NextResponse, type NextRequest } from "next/server"
+
+/**
+ * Optimistic check only: no session hint → straight to the login page instead
+ * of rendering the panel shell first. Real authentication and authorization
+ * happen in the API on every request.
+ *
+ * The readable `csrf` cookie lives as long as the refresh token, so it is
+ * present even when the 15-minute access cookie has expired.
+ */
+export function proxy(request: NextRequest) {
+  if (!request.cookies.has("csrf")) {
+    const url = request.nextUrl.clone()
+    url.pathname = "/login"
+    url.search = `?next=${encodeURIComponent(request.nextUrl.pathname + request.nextUrl.search)}`
+    return NextResponse.redirect(url)
+  }
+  return NextResponse.next()
+}
+
+export const config = {
+  matcher: [
+    "/dashboard/:path*",
+    "/appointments/:path*",
+    "/patients/:path*",
+    "/team/:path*",
+    "/branches/:path*",
+    "/settings/:path*",
+    "/security/:path*",
+    "/select-clinic",
+    "/two-factor",
+  ],
+}

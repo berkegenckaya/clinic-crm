@@ -1,0 +1,57 @@
+# Backlog
+
+Durum: ✅ bitti · 🔄 sürüyor · ⏳ sırada · 💤 sonra. Tam faz planı: `~/.claude/plans/vivid-twirling-tarjan.md` (özeti aşağıda).
+
+## F0 — Temel + DevOps
+
+- ✅ Monorepo, lint/format/typecheck, lokal compose
+- ✅ DB şema v1 + RLS + 3 rol + audit (append-only, partition)
+- ✅ Auth (cookie JWT, refresh rotasyonu, CSRF, TOTP, kilit, sıfırlama, doğrulama)
+- ✅ Tenancy: klinik/şube/ünit/üye/davet/destek erişimi; izin matrisi
+- ✅ Hastalar iskeleti (F1 temeli)
+- ✅ Platform admin (ayrı realm, askıya alma, destek erişimi)
+- ✅ Swagger/OpenAPI (zod'dan), CI'da drift kontrolü
+- ✅ Sentry (PII kapalı), SafeExceptionFilter
+- ✅ Dockerfile (trixie, npm'siz, RDS CA), Trivy
+- ✅ Kamal, Terraform, GitHub Actions, restore drill
+- ✅ Klinik paneli (K-018): gösterge paneli, hastalar (liste/kart/düzenle/sil), ekip + davet, şube/ünit, klinik ayarları + destek erişimi + kayıt geçmişi, güvenlik (2FA)
+- ⏳ Super Admin paneli (web) — API hazır
+- ⏳ İlk AWS kurulumu + ilk deploy (kullanıcı hesapları)
+- ✅ Kurulum kontrol listesi (gösterge panelinde)
+
+## Teknik borç / iyileştirme
+
+- 💤 Amazon SES ile e-posta gönderimi (`MailService` şu an yalnız dev'de loglar) — **ilk deploy öncesi zorunlu**
+- 💤 `ensure_audit_partitions()` aylık çağrısı (worker, F3). Şu an 2027-01 sonrasına DEFAULT partition yazılır, veri kaybı yok.
+- 💤 Throttler ve oturum/üyelik önbelleği Valkey'e (ikinci API instance'ından önce)
+- 💤 Doctor `own` hasta kapsamı (`doctor_patient_scope`) — randevular gelince (F1)
+- 💤 Şube kapsamı (membership.branch_ids) — randevu/kasa ile (F1/F2)
+- 💤 TOTP kod tekrar kullanımını engelle (son kullanılan adım)
+- 💤 TC/TOTP anahtarlarını KMS'e taşı, anahtar rotasyonu prosedürü
+- 💤 OTel → Grafana Cloud (metrik panosu), harici uptime monitörü (Better Stack/UptimeRobot)
+- 💤 Production imajından TypeScript'i çıkar (bir peer bağımlılığı çekiyor, 23 MB)
+- 💤 GitHub Actions'ı commit SHA'larına sabitle
+- 💤 API yanıt şemalarını OpenAPI'ye ekle (şu an istek + hata kodları)
+- 💤 S3 dosyaları için ikinci bölge replikasyonu (şu an versioning)
+
+## F1 — Klinik çekirdek
+
+- ✅ Randevu takvimi (K-019): gün/hafta, ünit sütunları, sürükle-bırak, çakışma uyarısı
+- ⏳ Randevu: süre sürükleme, realtime SSE, hekim `own` kapsamı, klinik saat dilimi ızgarası (şu an tarayıcı yerel saati; TR sabit UTC+3)
+- ✅ Tedaviler sayfası: klinik geneli bekleyen/teklif/yapılan tedaviler (şimdilik ilk 500 kayıt, sayfalama yok)
+- ✅ Odontogram + tedavi planı (K-020): anatomik FDI şema, yüzey seçimi, bulgular, çoklu plan + onay, tedavi kataloğu ayarı
+- ✅ Tedavi kullanım turu: bugün yapıldı, otomatik şema güncelleme, hızlı ekle, tedavi geçmişi, Tedaviler'de satır işlemleri + yan panel, plan hekimi düzenleme
+- ⏳ Odontogram devamı: bulgu düzenleme (şu an sil/yeniden ekle), köprü için diş aralığı, plan PDF/yazdırma (hastaya teklif + imza), plan durum adları ("Teklif / Kabul etti / Kabul etmedi"), "onaylı ama randevusu yok" takibi + randevu ver
+- ✅ Anamnez (K-021): standart form, sürümler, kritik uyarı rozetleri
+- ✅ Dışa aktarma (K-022): teklif / tedavi geçmişi / hasta dosyası yazdırma sayfaları (PDF), Tedaviler/Hastalar/Randevular CSV, audit
+- ✅ Hasta kartı "Bilgiler" özeti (anamnez, tedavi, randevu kartları); Tedaviler sayfası hastaya göre gruplu + filtreler (K-023)
+- ✅ README + `pnpm local:setup` (lokal deneme kurulumu)
+- ⏳ Dosya/röntgen (S3 presigned; lokal MinIO veya disk), içe aktarma
+- 💤 Tedaviler: sunucu tarafı arama/sayfalama (şu an en çok 500 kalem istemcide filtrelenir); sunucuda PDF + e-posta/WhatsApp ile teklif gönderme (F3); klinik logosu PDF başlığında
+- ✅ Panel kabuğu Suspense içinde (`app/(panel)/layout.tsx`): Next 16 "usePathname() outside of Suspense" uyarısı giderildi
+
+Randevu takvimi (hekim/ünit, sürükle-bırak, EXCLUDE çakışma koruması, realtime SSE), FDI odontogram + tedavi geçmişi + plan, dosya/röntgen (S3 presigned), rakipten içe aktarma (hasta + randevu), hasta kartı + anamnez.
+
+## F2 — Finans · F3 — İletişim · F3.5 — USS/e-Nabız · F4 — Lab/onay/rapor · F5 — Web sitesi · F6 — Kurumsal + SaaS → pilot
+
+Ayrıntı plan dosyasında.
