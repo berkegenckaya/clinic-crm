@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "turbo run dev",
     "local:setup": "bash infra/scripts/local-setup.sh",
+    "local:demo": "node infra/scripts/local-demo.mjs",
     "build": "turbo run build",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
