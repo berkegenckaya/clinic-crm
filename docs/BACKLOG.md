@@ -61,6 +61,9 @@ Randevu takvimi (hekim/ünit, sürükle-bırak, EXCLUDE çakışma koruması, re
 - 💤 Döviz (sağlık turizmi), kasa kapanışı/sayım farkı kaydı, şube bazında kasa
 - 💤 Hakediş: tahsil edilen oranında hesap seçeneği, lab gideri düşme
 - ✅ Bildirimler (K-025): zil, `/notifications`, gösterge paneli kartı; Finans → Taksitler
+- ✅ AI asistan (K-026): sağ alt widget + `/assistant`, salt okuma araçları, kart cevaplar, klinik ayarıyla açılır
+- ✅ AI asistan: sayfa bağlamı, kart işlemleri, onaylı randevu/tahsilat, öneri çipleri
+- AI asistan sonrası: randevu iptal/taşıma aracı (onaylı), günlük özet, ⌘K, sesle soru (KVKK kararı), token/maliyet limiti klinik başına
 - 💤 Bildirim: anlık iletim (SSE), e-posta/SMS kanalı (F3), kullanıcı bazında tür tercihleri, kritik stok ve online randevu türleri
 - 💤 Taksit hatırlatma SMS'i (F3)
 - 💤 Diğer uzun listelere sayfalama (hastalar listesi zaten imleçli; Tedaviler gruplu liste)

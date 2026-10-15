@@ -36,7 +36,9 @@ Bu komut sırasıyla şunları yapar:
 4. API'yi derler.
 5. Veritabanı tablolarını oluşturur.
 
-Sonunda **"Hazır!"** yazar. Komutu tekrar çalıştırmak güvenlidir; mevcut verilere dokunmaz.
+Sonunda **"Hazır!"** yazar. Hazır demo hesabı için `pnpm dev` açıkken ayrı terminalde `pnpm local:demo` çalıştır; giriş bilgileri ve test senaryoları `docs/TEST_SENARYOLARI.md` içinde. Komutu tekrar çalıştırmak güvenlidir; mevcut verilere dokunmaz.
+
+**AI asistanı denemek için:** `apps/api/.env` dosyasına `OPENAI_API_KEY=sk-...` satırını ekle ve API'yi yeniden başlat. Sonra panelde Klinik ayarları → Genel → "Asistanı bu klinikte aç"; sağ alttaki ✦ butonundan kullanılır. Anahtar yoksa uygulamanın geri kalanı normal çalışır.
 
 ## 3. Çalıştırma
 

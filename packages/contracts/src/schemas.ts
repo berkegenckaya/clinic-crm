@@ -41,6 +41,7 @@ export const updateClinicSchema = z.object({
     .object({
       doctorPatientScope: z.enum(["all", "own"]).optional(),
       slotMinutes: z.union([z.literal(10), z.literal(15), z.literal(20), z.literal(30)]).optional(),
+      aiAssistant: z.boolean().optional(),
     })
     .strict()
     .optional(),

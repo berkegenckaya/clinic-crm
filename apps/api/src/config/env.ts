@@ -26,6 +26,12 @@ const envSchema = z.object({
     .enum(["true", "false"])
     .default("true")
     .transform((v) => v === "true"),
+  /** AI assistant (K-026). Without a key the assistant is unavailable. */
+  OPENAI_API_KEY: z
+    .string()
+    .optional()
+    .transform((v) => v || undefined),
+  ASSISTANT_MODEL: z.string().min(1).default("gpt-5.4-mini"),
 })
 
 export type Env = z.infer<typeof envSchema>

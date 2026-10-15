@@ -11,6 +11,7 @@ import {
   PieChart,
   Settings,
   ShieldCheck,
+  Sparkles,
   UserRound,
   Users,
   Wallet,
@@ -28,6 +29,7 @@ export type NavItem = {
 
 export const MAIN_NAV: NavItem[] = [
   { title: "Gösterge paneli", href: "/dashboard", icon: LayoutDashboard },
+  { title: "AI asistan", href: "/assistant", icon: Sparkles },
   {
     title: "Randevular",
     href: "/appointments",

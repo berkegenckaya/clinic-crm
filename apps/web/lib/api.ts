@@ -20,14 +20,14 @@ export class ApiError extends Error {
 const BASE = "/api/v1"
 const NO_REFRESH = ["/auth/login", "/auth/login/totp", "/auth/refresh", "/auth/signup"]
 
-function cookie(name: string): string | undefined {
+export function cookie(name: string): string | undefined {
   const m = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`))
   return m ? decodeURIComponent(m[1]!) : undefined
 }
 
 // Concurrent 401s share one refresh request.
 let refreshing: Promise<boolean> | null = null
-function refreshSession(): Promise<boolean> {
+export function refreshSession(): Promise<boolean> {
   refreshing ??= fetch(`${BASE}/auth/refresh`, { method: "POST" })
     .then((r) => r.ok)
     .catch(() => false)

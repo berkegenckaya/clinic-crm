@@ -160,3 +160,21 @@ Kullanıcı kararları (2026-10-15): uygulama içi bildirim (başlıkta zil + `/
 - Kurallar: taksit vadesine 3 gün kala "yaklaşıyor", geçince "gecikti" (acil); son 7 günde gelmeyen ve yeni randevusu olmayan hasta; onaylı planda 30+ gündür işlem yok ve ileri randevu yok → bekleyen tedavi. Bugünkü/yarınki randevu sayısı bilgi bildirimi.
 - Görünürlük izinle: taksit `finance.collect`, randevu `appointments.read`, tedavi `clinical.read`; hekim yalnız kendi takvimini/planlarını görür. Web dakikada bir yeniler (push/SSE yok, BACKLOG).
 - Taksitler sekmesi `GET /finance/installments` (ödenmemiş taksitler, vade sırası); taksit durumları klinik genelinde toplu hesaplanır (`FinanceService.schedules`).
+
+## K-026 AI asistan (salt okuma, fonksiyon çağırma)
+
+Kullanıcı kararları (2026-10-15): sağ altta balon widget + aynı sohbeti açan `/assistant` sayfası; Vercel AI SDK + ucuz bir OpenAI modeli; yalnız fonksiyon çağırma (araçlar), cevaplar bileşen/kart olarak. KVKK: **modele en az veri** ve **klinik ayarıyla açılır** (varsayılan kapalı).
+
+- Uç: `POST /assistant/chat` (AI SDK UI mesaj akışı, SSE), `GET /assistant/status`. API'de `assistant` modülü; model `ASSISTANT_MODEL` (varsayılan `gpt-5.4-mini`), anahtar `OPENAI_API_KEY` — yoksa 503 `ASSISTANT_UNAVAILABLE`. Klinikte `settings.aiAssistant` kapalıysa 403 `ASSISTANT_DISABLED`. 20 istek/dk.
+- Araçlar REST uçlarıyla aynı servis metotlarını üyenin actor'üyle çağırır (RLS, audit); rolün izni olmayan araç modele hiç sunulmaz. Araçlar: findPatients, showPatient (kişi kartı: telefon vb., modele yalnız var/yok), listAppointments, listDebtors, patientTreatments, patientAccount, listInstallments, financeSummary, waitingTreatments. Yazma aracı yok.
+- Veri azaltma: araç sonucunun tamamı yalnız tarayıcıdaki karta gider; modele `toModelOutput` ile sayı/tutar/saat özeti ve satır başına hasta id'si (UUID; "bu hasta" gibi devam sorularında aynı hastayı kullanabilmesi için, kullanıcı geri bildirimi 2026-10-15) gider. İstisna: adıyla aranan hastanın adı + dosya no (id seçmek için). OpenAI'de `store: false`. Sohbet sunucuda saklanmaz, tarayıcı belleğinde (sayfa yenilenince silinir); audit'e içeriksiz `assistant.ask`, hasta açan araçlar `patient.view` yazar.
+- Loglar: AI SDK'nın varsayılan hata logu istek gövdesini (prompt) yazdığı için kapatıldı; yalnız hata sınıfı + HTTP durumu loglanır.
+
+### K-026 devamı: bağlam, kart işlemleri, onaylı yazma, öneriler (2026-10-15)
+
+Kullanıcı isteği: daha doğal ve işlevsel asistan.
+
+- **Sayfa bağlamı:** widget her soruyla açık sayfayı gönderir (`context`: yol, açık hasta kartının id'si, takvim günü; ad yok). Hasta kartında "borcu var mı?" isim gerektirmez; açılış önerileri o hastaya göre.
+- **Kart işlemleri:** satır menüsü (Ara, WhatsApp, Tahsilat al, Randevu ver, Hasta kartı) mevcut `PaymentDialog` / `AppointmentDialog` pencerelerini açar; randevu satırında Geldi/Gelmedi (aynı PATCH ucu). İzinler UI'da gizlenir, API zorlar.
+- **Onaylı yazma:** `createAppointment`, `recordPayment` araçları AI SDK `toolApproval: "user-approval"`; sohbette onay kartı (Onayla/Vazgeç), onaylanmadan çalışmaz. Onay istekleri `JWT_SECRET`'tan türetilen anahtarla HMAC imzalı (`experimental_toolApprovalSecret`): istemcide değiştirilmiş onay çalışmaz (test var). Çakışmada `APPOINTMENT_OVERLAP` koduyla model boş saat önerir (`force` yok). `findFreeSlots`: şube çalışma saatleri (yoksa Pzt–Cmt 09–18), klinik takvim aralığı, ünit + isteğe bağlı hekim doluluğu. İptal/düzenleme/iade yok.
+- **Sonraki soru önerileri:** son cevabın kullandığı araçlara göre istemcide üretilir (model çağrısı yok), izne göre süzülür.

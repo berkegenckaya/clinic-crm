@@ -502,6 +502,9 @@
                             ]
                           }
                         ]
+                      },
+                      "aiAssistant": {
+                        "type": "boolean"
                       }
                     },
                     "additionalProperties": false
@@ -4339,6 +4342,101 @@
         ],
         "tags": [
           "notifications"
+        ],
+        "x-required-permission": "clinic.read"
+      }
+    },
+    "/api/v1/assistant/status": {
+      "get": {
+        "operationId": "AssistantController_status",
+        "parameters": [],
+        "responses": {
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "PERMISSION_DENIED · MFA_REQUIRED · CLINIC_NOT_SELECTED · CLINIC_SUSPENDED · CSRF_FAILED"
+          }
+        },
+        "security": [
+          {
+            "clinic-session": []
+          },
+          {
+            "csrf": []
+          }
+        ],
+        "tags": [
+          "assistant"
+        ],
+        "x-required-permission": "clinic.read"
+      }
+    },
+    "/api/v1/assistant/chat": {
+      "post": {
+        "operationId": "AssistantController_chat",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "messages": {
+                    "minItems": 1,
+                    "maxItems": 40,
+                    "type": "array",
+                    "items": {}
+                  },
+                  "context": {
+                    "type": "object",
+                    "properties": {
+                      "path": {
+                        "type": "string",
+                        "maxLength": 200
+                      },
+                      "patientId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "date": {
+                        "type": "string",
+                        "format": "date",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                      }
+                    },
+                    "required": [
+                      "path"
+                    ]
+                  }
+                },
+                "required": [
+                  "messages"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "PERMISSION_DENIED · MFA_REQUIRED · CLINIC_NOT_SELECTED · CLINIC_SUSPENDED · CSRF_FAILED"
+          }
+        },
+        "security": [
+          {
+            "clinic-session": []
+          },
+          {
+            "csrf": []
+          }
+        ],
+        "tags": [
+          "assistant"
         ],
         "x-required-permission": "clinic.read"
       }

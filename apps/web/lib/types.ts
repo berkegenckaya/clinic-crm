@@ -26,7 +26,11 @@ export type Clinic = {
   timezone: string
   status: "trial" | "active" | "suspended" | "cancelled"
   trialEndsAt: string | null
-  settings: { doctorPatientScope?: "all" | "own"; slotMinutes?: 10 | 15 | 20 | 30 }
+  settings: {
+    doctorPatientScope?: "all" | "own"
+    slotMinutes?: 10 | 15 | 20 | 30
+    aiAssistant?: boolean
+  }
 }
 
 export type WorkingHours = Partial<

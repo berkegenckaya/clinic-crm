@@ -15,6 +15,7 @@
     "openapi": "node dist/scripts/export-openapi.js"
   },
   "dependencies": {
+    "@ai-sdk/openai": "4.0.94",
     "@clinic/contracts": "workspace:*",
     "@clinic/db": "workspace:*",
     "@fastify/cookie": "^11.1.3",
@@ -26,6 +27,7 @@
     "@nestjs/swagger": "^12.0.2",
     "@nestjs/throttler": "^6.7.1",
     "@sentry/nestjs": "^11.7.0",
+    "ai": "7.0.141",
     "argon2": "^0.45.1",
     "drizzle-orm": "^0.45.4",
     "fastify": "5.12.5",

@@ -1,0 +1,251 @@
+"use client"
+
+import { Chat } from "@ai-sdk/react"
+import { useQuery } from "@tanstack/react-query"
+import { useSyncExternalStore } from "react"
+import {
+  DefaultChatTransport,
+  lastAssistantMessageIsCompleteWithApprovalResponses,
+  type UIMessage,
+} from "ai"
+import type {
+  AssistantAccount,
+  AssistantContext,
+  AssistantCreateAppointmentInput,
+  AssistantCreatedAppointment,
+  AssistantFreeSlots,
+  AssistantRecordedPayment,
+  AssistantRecordPaymentInput,
+  AssistantAppointments,
+  AssistantDebtors,
+  AssistantFinanceSummary,
+  AssistantInstallments,
+  AssistantPatientCard,
+  AssistantPatients,
+  AssistantStatus,
+  AssistantTreatments,
+  AssistantWaitingTreatments,
+  Permission,
+} from "@clinic/contracts"
+import { api, ApiError, cookie, refreshSession } from "./api"
+import { errorMessage } from "./errors"
+import { useMe } from "@/hooks/use-me"
+
+type Tools = {
+  findPatients: { input: { query: string }; output: AssistantPatients }
+  showPatient: { input: { patientId: string }; output: AssistantPatientCard }
+  listAppointments: {
+    input: { from: string; to?: string; patientId?: string }
+    output: AssistantAppointments
+  }
+  listDebtors: { input: Record<string, never>; output: AssistantDebtors }
+  patientTreatments: { input: { patientId: string }; output: AssistantTreatments }
+  patientAccount: { input: { patientId: string }; output: AssistantAccount }
+  listInstallments: { input: { range: string }; output: AssistantInstallments }
+  financeSummary: { input: { from: string; to: string }; output: AssistantFinanceSummary }
+  waitingTreatments: { input: Record<string, never>; output: AssistantWaitingTreatments }
+  findFreeSlots: {
+    input: { date: string; durationMinutes?: number; doctorId?: string }
+    output: AssistantFreeSlots
+  }
+  createAppointment: {
+    input: AssistantCreateAppointmentInput
+    output: AssistantCreatedAppointment
+  }
+  recordPayment: { input: AssistantRecordPaymentInput; output: AssistantRecordedPayment }
+}
+
+export type AssistantMessage = UIMessage<unknown, Record<string, never>, Tools>
+export type AssistantPart = AssistantMessage["parts"][number]
+
+export function useAssistantStatus() {
+  return useQuery({
+    queryKey: ["assistant-status"],
+    queryFn: () => api.get<AssistantStatus>("/assistant/status"),
+    staleTime: 5 * 60_000,
+  })
+}
+
+/** Same session handling as lib/api: CSRF header, one silent refresh on 401. */
+const chatFetch: typeof fetch = async (input, init) => {
+  const send = () =>
+    fetch(input, {
+      ...init,
+      headers: {
+        ...(init?.headers as Record<string, string>),
+        "x-csrf-token": cookie("csrf") ?? "",
+      },
+    })
+  const res = await send()
+  return res.status === 401 && (await refreshSession()) ? send() : res
+}
+
+// The panel page the member is on (set by the widget), sent with each question
+// so "this patient" works on a patient card. Ids only, never names.
+let pageContext: AssistantContext | undefined
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+export function setAssistantPage(pathname: string, search: URLSearchParams) {
+  const patientId = /^\/patients\/([^/]+)/.exec(pathname)?.[1]
+  const date = pathname.startsWith("/appointments") ? search.get("date") : null
+  pageContext = {
+    path: pathname.slice(0, 200),
+    patientId: patientId && UUID.test(patientId) ? patientId : undefined,
+    date: date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : undefined,
+  }
+}
+
+// One conversation per member and clinic, shared by the widget and the
+// /assistant page. It lives only in memory: a reload starts a new chat.
+let current: { key: string; chat: Chat<AssistantMessage> } | null = null
+const listeners = new Set<() => void>()
+
+function chatFor(key: string): Chat<AssistantMessage> {
+  if (current?.key !== key)
+    current = {
+      key,
+      chat: new Chat<AssistantMessage>({
+        transport: new DefaultChatTransport({
+          api: "/api/v1/assistant/chat",
+          fetch: chatFetch,
+          body: () => (pageContext ? { context: pageContext } : {}),
+        }),
+        // After "Onayla" / "Vazgeç" the server runs (or skips) the tool and answers.
+        sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
+      }),
+    }
+  return current.chat
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener)
+  return () => void listeners.delete(listener)
+}
+
+/** Request errors carry the API's JSON body; stream errors carry the code itself. */
+export function assistantError(error: Error): string {
+  let code = error.message
+  try {
+    code = (JSON.parse(error.message) as { code?: string }).code ?? code
+  } catch {
+    // not JSON: already a code
+  }
+  return errorMessage(new ApiError(0, code))
+}
+
+type Suggestion = { text: string; permission: Permission }
+
+/** Example questions, only for data the member's role can see. */
+export const SUGGESTIONS: Suggestion[] = [
+  { text: "Bugün kimlerin randevusu var?", permission: "appointments.read" },
+  { text: "Borçlu hastalar kimler?", permission: "finance.read" },
+  { text: "Yarın için boş saat var mı?", permission: "appointments.read" },
+  { text: "Bu hafta vadesi gelen taksitler", permission: "finance.read" },
+  { text: "Tedavisi bekleyen hastalar", permission: "clinical.read" },
+  { text: "Bu ay ne kadar tahsilat yaptık?", permission: "finance.read" },
+]
+
+/** On a patient card the questions are about that patient. */
+const PATIENT_SUGGESTIONS: Suggestion[] = [
+  { text: "Bu hastanın borcu var mı?", permission: "finance.collect" },
+  { text: "Hangi tedaviler yapıldı, ne bekliyor?", permission: "clinical.read" },
+  { text: "Sıradaki randevusu ne zaman?", permission: "appointments.read" },
+  { text: "Bu hastaya randevu ver", permission: "appointments.write" },
+]
+
+export const startSuggestions = (patientPage: boolean) =>
+  patientPage ? [...PATIENT_SUGGESTIONS, ...SUGGESTIONS.slice(0, 2)] : SUGGESTIONS
+
+const PATIENT_TOOLS = new Set([
+  "showPatient",
+  "patientTreatments",
+  "patientAccount",
+  "createAppointment",
+  "recordPayment",
+])
+
+/**
+ * Next questions after an answer, from the tools it used (no model call).
+ * About one patient → that patient's other views; about a list → related lists.
+ */
+export function followUps(message: AssistantMessage, permissions: Permission[]): string[] {
+  const used = message.parts
+    .filter((p) => p.type.startsWith("tool-") && "state" in p && p.state === "output-available")
+    .map((p) => p.type.slice(5))
+  const last = message.parts.findLast((p) => p.type.startsWith("tool-"))
+  const onePatient =
+    used.some((t) => PATIENT_TOOLS.has(t)) ||
+    (last?.type === "tool-findPatients" &&
+      last.state === "output-available" &&
+      last.output.patients.length === 1) ||
+    (last?.type === "tool-listAppointments" &&
+      last.state === "output-available" &&
+      (!!last.output.patient || last.output.appointments.length === 1))
+
+  const out: Suggestion[] = onePatient
+    ? ([
+        { text: "Borcu var mı?", permission: "finance.collect" },
+        { text: "Hangi tedaviler yapıldı?", permission: "clinical.read" },
+        { text: "Sıradaki randevusu ne zaman?", permission: "appointments.read" },
+        { text: "Telefonu ne?", permission: "patients.read" },
+        { text: "Randevu ver", permission: "appointments.write" },
+      ].filter(
+        (s) =>
+          !(
+            (s.text === "Borcu var mı?" && used.includes("patientAccount")) ||
+            (s.text === "Hangi tedaviler yapıldı?" && used.includes("patientTreatments")) ||
+            (s.text === "Telefonu ne?" && used.includes("showPatient")) ||
+            (s.text === "Randevu ver" && used.includes("createAppointment"))
+          ),
+      ) as Suggestion[])
+    : used.includes("listDebtors")
+      ? [
+          { text: "Geciken taksitler hangileri?", permission: "finance.read" },
+          { text: "Bu ay ne kadar tahsilat yaptık?", permission: "finance.read" },
+        ]
+      : used.includes("listInstallments")
+        ? [
+            { text: "Borçlu hastalar kimler?", permission: "finance.read" },
+            { text: "Bu ay ne kadar tahsilat yaptık?", permission: "finance.read" },
+          ]
+        : used.includes("listAppointments")
+          ? [
+              { text: "Yarın kimler var?", permission: "appointments.read" },
+              { text: "Bugün boş saat var mı?", permission: "appointments.read" },
+            ]
+          : used.includes("financeSummary")
+            ? [
+                { text: "Geçen ay ne kadar tahsilat yaptık?", permission: "finance.read" },
+                { text: "Borçlu hastalar kimler?", permission: "finance.read" },
+              ]
+            : used.includes("waitingTreatments")
+              ? [{ text: "Yarın için boş saat var mı?", permission: "appointments.read" }]
+              : []
+  return out
+    .filter((s) => permissions.includes(s.permission))
+    .slice(0, 3)
+    .map((s) => s.text)
+}
+
+/**
+ * The member's conversation and whether the assistant can be used here.
+ * `reset` starts a new chat everywhere (widget and page).
+ */
+export function useAssistant() {
+  const me = useMe().data
+  const status = useAssistantStatus()
+  const key = `${me?.user.id}:${me?.currentClinicId}`
+  const snapshot = () => chatFor(key)
+  const chat = useSyncExternalStore(subscribe, snapshot, snapshot)
+  return {
+    chat,
+    reset: () => {
+      void current?.chat.stop()
+      current = null
+      listeners.forEach((l) => l())
+    },
+    status: status.data,
+    ready: !!status.data?.enabled && !!status.data.configured,
+  }
+}

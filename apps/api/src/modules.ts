@@ -3,6 +3,9 @@ import { APP_GUARD } from "@nestjs/core"
 import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler"
 import { AppointmentsController } from "./appointments/appointments.controller.js"
 import { AppointmentsService } from "./appointments/appointments.service.js"
+import { AssistantController } from "./assistant/assistant.controller.js"
+import { AssistantService } from "./assistant/assistant.service.js"
+import { AssistantTools } from "./assistant/assistant.tools.js"
 import {
   AnamnesisController,
   CatalogController,
@@ -66,6 +69,7 @@ class IdentityModule {}
   imports: [IdentityModule],
   controllers: [TenancyController],
   providers: [TenancyService],
+  exports: [TenancyService],
 })
 class TenancyModule {}
 
@@ -84,12 +88,17 @@ class PatientsModule {}
 })
 export class PlatformModule {}
 
-@Module({ controllers: [AppointmentsController], providers: [AppointmentsService] })
+@Module({
+  controllers: [AppointmentsController],
+  providers: [AppointmentsService],
+  exports: [AppointmentsService],
+})
 class AppointmentsModule {}
 
 @Module({
   controllers: [CatalogController, ClinicalController, AnamnesisController],
   providers: [CatalogService, ClinicalService, AnamnesisService],
+  exports: [ClinicalService],
 })
 class ClinicalModule {}
 
@@ -106,6 +115,13 @@ class FinanceModule {}
   providers: [NotificationsService],
 })
 class NotificationsModule {}
+
+@Module({
+  imports: [PatientsModule, AppointmentsModule, ClinicalModule, FinanceModule, TenancyModule],
+  controllers: [AssistantController],
+  providers: [AssistantService, AssistantTools],
+})
+class AssistantModule {}
 
 @Module({ controllers: [HealthController] })
 class HealthModule {}
@@ -127,6 +143,7 @@ export class AppModule {
         ClinicalModule,
         FinanceModule,
         NotificationsModule,
+        AssistantModule,
         PlatformModule,
         HealthModule,
       ],

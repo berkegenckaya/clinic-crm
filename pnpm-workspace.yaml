@@ -21,3 +21,9 @@ minimumReleaseAgeExclude:
   - "@turbo/windows-arm64@2.11.8"
   - turbo@2.11.8
   - "@fastify/helmet@13.2.0"
+  - "@ai-sdk/gateway@4.0.114"
+  - "@ai-sdk/openai@4.0.94"
+  - "@ai-sdk/provider-utils@5.0.60"
+  - ai@7.0.141
+  - "@ai-sdk/mcp@2.0.76"
+  - "@ai-sdk/react@4.0.145"

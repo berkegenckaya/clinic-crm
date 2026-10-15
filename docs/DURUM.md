@@ -69,6 +69,14 @@ Hazır olanlar:
 - Web: başlıkta zil (okunmamış sayısı, son 8), `/notifications` (Yeni / Ertelenen / Okunan, tür filtresi, sayfalı), gösterge panelinde "Hatırlatmalar", Finans → Taksitler (gecikenler / bugün / 7 gün / 30 gün / tümü, satırdan tahsilat).
 - 65 entegrasyon testi; headless tarayıcıda doğrulandı (masaüstü + 390px).
 
+## AI asistan (K-026) — tamam, kullanıcı testi bekliyor
+
+- API `assistant` modülü (`/assistant/chat` SSE, `/assistant/status`), 8 salt okuma aracı, rol bazlı araç listesi, modele yalnız özet (`toModelOutput`), `store: false`. Ayar `settings.aiAssistant` (migration yok, jsonb). Env: `OPENAI_API_KEY`, `ASSISTANT_MODEL`.
+- Web: `components/assistant/*` (widget, sohbet, kartlar), `/assistant` sayfası, kenar çubuğunda "AI asistan", Klinik ayarları → Genel'de aç/kapa.
+- 69 entegrasyon testi (4 yeni: kapalı/açık, PII'nin modele gitmemesi, rol bazlı araçlar, bozuk geçmiş) + birim testleri; headless tarayıcıda doğrulandı (sahte anahtarla: ayar, widget, hata gösterimi, tam ekran sayfa aynı sohbet, 390px). Gerçek model cevapları kullanıcının `OPENAI_API_KEY`'iyle test edilecek.
+- KVKK: OpenAI alt işleyen olarak sözleşme/aydınlatmaya eklenmeli (`docs/KVKK.md`).
+- Devamı (aynı gün): sayfa bağlamı, kart satır işlemleri (ara/WhatsApp/tahsilat/randevu, geldi/gelmedi), onaylı randevu + tahsilat (imzalı onay), boş saat arama, sonraki soru önerileri. 71 entegrasyon testi; gerçek modelle uçtan uca doğrulandı. Commit edilmedi.
+
 ## Sırada
 
 **Kullanıcı isteği (2026-10-15): kenar çubuğunda hâlâ "Yakında" olan menüler doldurulacak** — Finans bitti; kalan: Stok (`/inventory`), İletişim (`/messages`, F3), Raporlar (`/reports`). Hangisiyle başlanacağı ve kapsamı kullanıcıyla konuşulacak (öneri: Finans → tahsilat/borç, onaylı plan tutarlarına bağlı; Raporlar mevcut veriden). UI kuralı: önce tasarım konuşulur. AWS/deploy en sona bırakıldı.
@@ -85,6 +93,14 @@ Bekleyen F1 işleri:
 - Next.js panel/admin kabuğu → **kullanıcı UI'ı önce konuşmak istedi.**
 - OpenTelemetry → Grafana: Sentry tracing (OTel tabanlı) şimdilik yeterli; BACKLOG.
 - İlk gerçek deploy: AWS hesabı, alan adı, Cloudflare, GitHub repo kullanıcıdan bekleniyor (`docs/ACIK_SORULAR.md`, `docs/KURULUM.md` adım adım).
+
+## AI asistan (K-026) — tamam, kullanıcı testi bekliyor
+
+- API `assistant` modülü (`/assistant/chat` SSE, `/assistant/status`), 8 salt okuma aracı, rol bazlı araç listesi, modele yalnız özet (`toModelOutput`), `store: false`. Ayar `settings.aiAssistant` (migration yok, jsonb). Env: `OPENAI_API_KEY`, `ASSISTANT_MODEL`.
+- Web: `components/assistant/*` (widget, sohbet, kartlar), `/assistant` sayfası, kenar çubuğunda "AI asistan", Klinik ayarları → Genel'de aç/kapa.
+- 69 entegrasyon testi (4 yeni: kapalı/açık, PII'nin modele gitmemesi, rol bazlı araçlar, bozuk geçmiş) + birim testleri; headless tarayıcıda doğrulandı (sahte anahtarla: ayar, widget, hata gösterimi, tam ekran sayfa aynı sohbet, 390px). Gerçek model cevapları kullanıcının `OPENAI_API_KEY`'iyle test edilecek.
+- KVKK: OpenAI alt işleyen olarak sözleşme/aydınlatmaya eklenmeli (`docs/KVKK.md`).
+- Devamı (aynı gün): sayfa bağlamı, kart satır işlemleri (ara/WhatsApp/tahsilat/randevu, geldi/gelmedi), onaylı randevu + tahsilat (imzalı onay), boş saat arama, sonraki soru önerileri. 71 entegrasyon testi; gerçek modelle uçtan uca doğrulandı. Commit edilmedi.
 
 ## Sıradaki adım
 

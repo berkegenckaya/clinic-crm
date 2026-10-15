@@ -7,6 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { useMe } from "@/hooks/use-me"
 import { ApiError } from "@/lib/api"
+import { AssistantWidget } from "@/components/assistant/assistant-widget"
 import { AppSidebar } from "./app-sidebar"
 import { SiteHeader } from "./site-header"
 
@@ -63,6 +64,7 @@ function PanelLayout({ children }: { children: React.ReactNode }) {
         <SiteHeader />
         <div className="flex flex-1 flex-col gap-6 p-4 md:p-6">{children}</div>
       </SidebarInset>
+      <AssistantWidget />
     </SidebarProvider>
   )
 }

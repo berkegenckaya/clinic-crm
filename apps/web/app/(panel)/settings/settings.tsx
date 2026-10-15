@@ -1,7 +1,7 @@
 "use client"
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { LifeBuoy } from "lucide-react"
+import { LifeBuoy, Sparkles } from "lucide-react"
 import { useSearchParams } from "next/navigation"
 import { useState } from "react"
 import { toast } from "sonner"
@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
+import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useCan } from "@/hooks/use-me"
 import { api } from "@/lib/api"
@@ -118,6 +119,53 @@ function ClinicForm({ clinic, canEdit }: { clinic: Clinic; canEdit: boolean }) {
             </div>
           ) : null}
         </form>
+      </CardContent>
+    </Card>
+  )
+}
+
+/** AI assistant on/off (K-026): off by default because data goes to the model provider. */
+function AssistantSettings({ clinic, canEdit }: { clinic: Clinic; canEdit: boolean }) {
+  const queryClient = useQueryClient()
+  const on = !!clinic.settings.aiAssistant
+  const save = useMutation({
+    mutationFn: (aiAssistant: boolean) =>
+      api.patch<Clinic>("/clinic", { settings: { aiAssistant } }),
+    onSuccess: (c) => {
+      queryClient.setQueryData(["clinic"], c)
+      queryClient.invalidateQueries({ queryKey: ["assistant-status"] })
+      toast.success(c.settings.aiAssistant ? "AI asistan açıldı" : "AI asistan kapatıldı")
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  })
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <Sparkles className="size-4" /> AI asistan
+        </CardTitle>
+        <CardDescription>
+          Ekip, sağ alttaki asistana randevu, hasta, tedavi ve finans sorularını sorabilir; asistan
+          yalnız okuma yapar ve herkes yalnız yetkisi olan veriyi görür.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-4">
+        <Field orientation="horizontal">
+          <Switch
+            id="c-ai"
+            checked={on}
+            disabled={!canEdit || save.isPending}
+            onCheckedChange={(v) => save.mutate(v)}
+          />
+          <FieldLabel htmlFor="c-ai">Asistanı bu klinikte aç</FieldLabel>
+        </Field>
+        <p className="text-sm text-muted-foreground">
+          Sorular ve araç sonuçlarının özeti (sayılar, tutarlar, saatler) cevap üretmek için
+          OpenAI&apos;ye gönderilir ve orada saklanmaz. Hasta listeleri ekranda gösterilir, modele
+          gönderilmez; yalnız adıyla aranan hastanın adı ve dosya numarası gönderilir. Sohbet
+          kaydedilmez.
+        </p>
       </CardContent>
     </Card>
   )
@@ -259,7 +307,10 @@ export function Settings() {
         </TabsList>
         <TabsContent value="general" className="mt-4">
           {clinic.data ? (
-            <ClinicForm clinic={clinic.data} canEdit={canEdit} />
+            <div className="grid gap-4">
+              <ClinicForm clinic={clinic.data} canEdit={canEdit} />
+              <AssistantSettings clinic={clinic.data} canEdit={canEdit} />
+            </div>
           ) : (
             <Skeleton className="h-64" />
           )}

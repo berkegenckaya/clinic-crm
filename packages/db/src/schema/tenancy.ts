@@ -25,6 +25,8 @@ export type ClinicSettings = {
   doctorPatientScope?: "all" | "own"
   /** Calendar grid step in minutes (K-019). Default 15. */
   slotMinutes?: 10 | 15 | 20 | 30
+  /** AI assistant on/off (K-026). Off by default: data leaves for the model provider. */
+  aiAssistant?: boolean
 }
 
 /** Weekly opening hours, keyed by ISO weekday 1 (Mon) .. 7 (Sun). Times are "HH:MM". */
