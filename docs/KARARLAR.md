@@ -132,3 +132,31 @@ Kullanıcı kararları (2026-10-14):
 ## K-023 Tedaviler sayfası: hastaya göre gruplama
 
 Kullanıcı kararı (2026-10-14): çok hastada okunabilirlik için liste hasta bazında gruplanır (satır: hasta, kalem sayısı, hekimler, bekleme süresi / son yapılma, toplam; tıkla → kalemler ve satır işlemleri). Filtreler: arama (hasta adı, dosya no, tedavi adı), tedavi türü (katalog kategorisi), bekleme süresi (30+/90+ gün; 30+ turuncu, 90+ kırmızı), yapılanlarda dönem (bu ay, geçen ay, son 3 ay, bu yıl, tarih aralığı); sıralama tutar/en eski/en yeni/ad. Filtreleme istemcide, sunucudan gelen en çok 500 kalem üzerinde (aşılırsa altbilgide uyarı; sunucu tarafı sayfalama BACKLOG).
+
+## K-024 Finans (F2): tahsilat, borç, taksit, indirim, gider, hakediş
+
+Kullanıcı kararları (2026-10-15):
+
+- **Borç tedavi yapılınca oluşur**: hasta borcu = yapılan kalemlerin net tutarı (fiyat − indirim, `done_at` tarihinde). Onaylı planın yapılmamış kalemleri "planlanan" olarak ayrıca gösterilir, borca girmez. Önceden alınan para avans (eksi bakiye) olur.
+- **Tahsilat hasta bakiyesine** girer; isteğe bağlı plan etiketi taşır. Kalem bazında eşleştirme yok.
+- **Yalnız TL** (DB'de `currency` var, arayüz TRY).
+- İlk sürümde: tahsilat + iade, borçlular, kasa (gün sonu), makbuz, **taksit/vade planı**, **indirim**, **giderler**, **hekim hakedişi**.
+
+Uygulama:
+
+- `payments` (PHI politikası, hastaya bağlı): `kind` payment/refund, `method` cash/card/transfer/other, `paid_at`, makbuz no (`next_counter(…,'receipt_no')`), `collected_by` membership. **Silinmez**, gerekçeyle iptal edilir (`cancelled_at/by/reason`); iptal edilen hareket bakiyeye girmez.
+- İndirim kalemde: `treatment_plan_items.discount` (kuruş, ≤ fiyat). Fiyat gibi yalnız "planlandı" kalemde değişir. Plan indirimi (yüzde/tutar) planlanan kalemlere fiyat oranında dağıtılır (`POST /treatment-plans/:id/discount`, `clinical.write`).
+- Taksit: `installment_plans` + `installments` (PHI). Hastada aynı anda bir aktif plan. Ödenme durumu hesaplanır: planın başlangıcından sonraki net tahsilatlar taksitlere vade sırasıyla dağıtılır → ödendi / kısmi / gecikti / bekliyor.
+- Giderler: `expenses` (tenant politikası, hasta verisi değil), sabit kategoriler; fiziksel silme + audit.
+- Hakediş: dönemde yapılan net tutar × `doctor_profiles.commission_rate_bp`. Hekim = planın sorumlu hekimi, yoksa işaretleyen. Oran hakediş ekranından düzenlenir (`finance.write`).
+- İzinler: hasta hesabını görme ve tahsilat `finance.collect` (asistan dahil); iptal, taksit planı, gider, hakediş `finance.write`; klinik geneli listeler/özet `finance.read`. Hekim finans görmez.
+- Audit meta'sında yalnız tür/yöntem; tutar ve not yok.
+
+## K-025 Bildirimler ve taksit takibi
+
+Kullanıcı kararları (2026-10-15): uygulama içi bildirim (başlıkta zil + `/notifications` sayfası); ilk türler **taksit vadesi/gecikmesi**, **randevular**, **bekleyen tedaviler**; her kullanıcı **okundu yapar / erteler**, iş bitince bildirim kendiliğinden kalkar. Finans'a **Taksitler** sekmesi, gösterge paneline **Hatırlatmalar** kartı.
+
+- Bildirimler saklanmaz, her istekte veriden hesaplanır (worker gerekmez); yalnız üyenin işareti `notification_states` (membership + `key`, tenant RLS) tablosunda. Anahtar yalnız id içerir: `inst.overdue:<id>`, `inst.due:<id>`, `appt.today|tomorrow:<gün>`, `appt.noshow:<id>`, `plan.waiting:<planId>:<gün>` (yeni bekleme dönemi yeniden bildirir).
+- Kurallar: taksit vadesine 3 gün kala "yaklaşıyor", geçince "gecikti" (acil); son 7 günde gelmeyen ve yeni randevusu olmayan hasta; onaylı planda 30+ gündür işlem yok ve ileri randevu yok → bekleyen tedavi. Bugünkü/yarınki randevu sayısı bilgi bildirimi.
+- Görünürlük izinle: taksit `finance.collect`, randevu `appointments.read`, tedavi `clinical.read`; hekim yalnız kendi takvimini/planlarını görür. Web dakikada bir yeniler (push/SSE yok, BACKLOG).
+- Taksitler sekmesi `GET /finance/installments` (ödenmemiş taksitler, vade sırası); taksit durumları klinik genelinde toplu hesaplanır (`FinanceService.schedules`).

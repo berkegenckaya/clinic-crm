@@ -52,6 +52,19 @@ Durum: ✅ bitti · 🔄 sürüyor · ⏳ sırada · 💤 sonra. Tam faz planı:
 
 Randevu takvimi (hekim/ünit, sürükle-bırak, EXCLUDE çakışma koruması, realtime SSE), FDI odontogram + tedavi geçmişi + plan, dosya/röntgen (S3 presigned), rakipten içe aktarma (hasta + randevu), hasta kartı + anamnez.
 
-## F2 — Finans · F3 — İletişim · F3.5 — USS/e-Nabız · F4 — Lab/onay/rapor · F5 — Web sitesi · F6 — Kurumsal + SaaS → pilot
+## F2 — Finans (K-024)
+
+- ✅ Hasta hesabı (borç = yapılan net tutar), tahsilat/iade, iptal (silinmez), makbuz + ekstre yazdırma
+- ✅ Kalem ve plan indirimi; taksit planı (vade, gecikme); giderler; kasa (gün sonu); borçlular; hekim hakedişi
+- ✅ Uzun listelerde sayfalama (`components/list-pager.tsx`): işlem geçmişi, hesap hareketleri, finans listeleri
+- 💤 Fatura / e-Arşiv entegrasyonu (makbuz mali belge değil)
+- 💤 Döviz (sağlık turizmi), kasa kapanışı/sayım farkı kaydı, şube bazında kasa
+- 💤 Hakediş: tahsil edilen oranında hesap seçeneği, lab gideri düşme
+- ✅ Bildirimler (K-025): zil, `/notifications`, gösterge paneli kartı; Finans → Taksitler
+- 💤 Bildirim: anlık iletim (SSE), e-posta/SMS kanalı (F3), kullanıcı bazında tür tercihleri, kritik stok ve online randevu türleri
+- 💤 Taksit hatırlatma SMS'i (F3)
+- 💤 Diğer uzun listelere sayfalama (hastalar listesi zaten imleçli; Tedaviler gruplu liste)
+
+## F3 — İletişim · F3.5 — USS/e-Nabız · F4 — Lab/onay/rapor · F5 — Web sitesi · F6 — Kurumsal + SaaS → pilot
 
 Ayrıntı plan dosyasında.

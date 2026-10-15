@@ -1,6 +1,17 @@
 "use client"
 
-import { Check, MoreHorizontal, Pencil, Printer, RotateCcw, Trash2, Undo2, X } from "lucide-react"
+import type { PlanDiscountInput } from "@clinic/contracts"
+import {
+  Check,
+  MoreHorizontal,
+  Pencil,
+  Percent,
+  Printer,
+  RotateCcw,
+  Trash2,
+  Undo2,
+  X,
+} from "lucide-react"
 import { useState } from "react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -19,7 +30,16 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import {
   Table,
@@ -30,10 +50,12 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import {
   formatMoney,
   ITEM_STATUS_LABELS,
   itemLocation,
+  itemNet,
   moneyInput,
   parseMoney,
   PLAN_STATUS_LABELS,
@@ -50,7 +72,8 @@ export type PlanActions = {
   edit: (plan: TreatmentPlan) => void
   remove: (plan: TreatmentPlan) => void
   setItemStatus: (item: PlanItem, status: ItemStatus) => void
-  setItemPrice: (item: PlanItem, price: number) => void
+  setItemPrice: (item: PlanItem, v: { price: number; discount: number }) => void
+  discount: (plan: TreatmentPlan, input: PlanDiscountInput) => Promise<boolean>
   removeItem: (item: PlanItem) => void
 }
 
@@ -60,51 +83,188 @@ const STATUS_BADGE: Record<PlanStatus, string> = {
   rejected: "text-muted-foreground",
 }
 
-function PriceEditor({ item, onSave }: { item: PlanItem; onSave: (price: number) => void }) {
+function Amount({ item }: { item: PlanItem }) {
+  return item.discount ? (
+    <span className="grid justify-items-end leading-tight">
+      <span className="tabular-nums">{formatMoney(itemNet(item))}</span>
+      <span className="text-xs text-muted-foreground tabular-nums line-through">
+        {formatMoney(item.price)}
+      </span>
+    </span>
+  ) : (
+    <span className="tabular-nums">{formatMoney(item.price)}</span>
+  )
+}
+
+function PriceEditor({
+  item,
+  onSave,
+}: {
+  item: PlanItem
+  onSave: (v: { price: number; discount: number }) => void
+}) {
   const [open, setOpen] = useState(false)
-  const [value, setValue] = useState("")
-  const parsed = parseMoney(value)
+  const [price, setPrice] = useState("")
+  const [discount, setDiscount] = useState("")
+  const p = parseMoney(price)
+  const d = discount.trim() ? parseMoney(discount) : 0
+  const valid = p !== null && d !== null && d <= p
   return (
     <Popover
       open={open}
       onOpenChange={(o) => {
         setOpen(o)
-        if (o) setValue(moneyInput(item.price))
+        if (o) {
+          setPrice(moneyInput(item.price))
+          setDiscount(item.discount ? moneyInput(item.discount) : "")
+        }
       }}
     >
       <PopoverTrigger asChild>
         <button
           type="button"
-          className="rounded px-1 tabular-nums underline decoration-dotted underline-offset-4 hover:bg-accent"
-          aria-label="Fiyatı değiştir"
+          className="rounded px-1 underline decoration-dotted underline-offset-4 hover:bg-accent"
+          aria-label="Fiyatı veya indirimi değiştir"
         >
-          {formatMoney(item.price)}
+          <Amount item={item} />
         </button>
       </PopoverTrigger>
-      <PopoverContent className="w-56" align="end">
+      <PopoverContent className="w-60" align="end">
         <form
-          className="grid gap-2"
+          className="grid gap-3"
           onSubmit={(e) => {
             e.preventDefault()
-            if (parsed === null) return
-            onSave(parsed)
+            if (!valid) return
+            onSave({ price: p, discount: d })
             setOpen(false)
           }}
         >
-          <Input
-            autoFocus
-            inputMode="decimal"
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            aria-label="Fiyat (₺)"
-            aria-invalid={parsed === null}
-          />
-          <Button type="submit" size="sm" disabled={parsed === null}>
+          <div className="grid gap-1.5">
+            <Label htmlFor={`price-${item.id}`}>Fiyat (₺)</Label>
+            <Input
+              id={`price-${item.id}`}
+              autoFocus
+              inputMode="decimal"
+              value={price}
+              onChange={(e) => setPrice(e.target.value)}
+              aria-invalid={p === null}
+            />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor={`discount-${item.id}`}>İndirim (₺)</Label>
+            <Input
+              id={`discount-${item.id}`}
+              inputMode="decimal"
+              placeholder="0"
+              value={discount}
+              onChange={(e) => setDiscount(e.target.value)}
+              aria-invalid={d === null || (p !== null && d !== null && d > p)}
+            />
+          </div>
+          {valid && d ? (
+            <p className="text-xs text-muted-foreground">Hasta öder: {formatMoney(p - d)}</p>
+          ) : null}
+          <Button type="submit" size="sm" disabled={!valid}>
             Kaydet
           </Button>
         </form>
       </PopoverContent>
     </Popover>
+  )
+}
+
+/** Plan-wide discount, spread over the planned lines by the API (K-024). */
+function DiscountDialog({
+  plan,
+  open,
+  onOpenChange,
+  onApply,
+}: {
+  plan: TreatmentPlan
+  open: boolean
+  onOpenChange: (o: boolean) => void
+  onApply: (input: PlanDiscountInput) => Promise<boolean>
+}) {
+  const [type, setType] = useState<"percent" | "amount">("percent")
+  const [value, setValue] = useState("")
+  const planned = plan.items.filter((i) => i.status === "planned")
+  const base = planned.reduce((s, i) => s + i.price, 0)
+  const pct = Number(value.replace(",", "."))
+  const amount =
+    type === "percent"
+      ? value.trim() && pct >= 0 && pct <= 100
+        ? Math.round((base * pct) / 100)
+        : null
+      : parseMoney(value)
+  const valid = amount !== null && amount <= base
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle>Plana indirim uygula</DialogTitle>
+          <DialogDescription>
+            Planlanan {planned.length} tedaviye fiyatları oranında dağıtılır; önceki indirimlerin
+            yerine geçer. Yapılmış tedaviler değişmez.
+          </DialogDescription>
+        </DialogHeader>
+        <form
+          className="grid gap-4"
+          onSubmit={async (e) => {
+            e.preventDefault()
+            if (!valid) return
+            const ok = await onApply(
+              type === "percent" ? { type, value: pct } : { type, value: amount },
+            )
+            if (ok) {
+              setValue("")
+              onOpenChange(false)
+            }
+          }}
+        >
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            value={type}
+            onValueChange={(v) => v && setType(v as "percent" | "amount")}
+            className="w-full"
+          >
+            <ToggleGroupItem value="percent" className="flex-1">
+              Yüzde (%)
+            </ToggleGroupItem>
+            <ToggleGroupItem value="amount" className="flex-1">
+              Tutar (₺)
+            </ToggleGroupItem>
+          </ToggleGroup>
+          <Input
+            autoFocus
+            inputMode="decimal"
+            placeholder={type === "percent" ? "Örn. 10" : "Örn. 1.000"}
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            aria-label={type === "percent" ? "İndirim yüzdesi" : "İndirim tutarı"}
+            aria-invalid={!!value.trim() && !valid}
+          />
+          <dl className="grid grid-cols-2 gap-1 text-sm">
+            <dt className="text-muted-foreground">Planlanan toplam</dt>
+            <dd className="text-right tabular-nums">{formatMoney(base)}</dd>
+            <dt className="text-muted-foreground">İndirim</dt>
+            <dd className="text-right tabular-nums">{valid ? `−${formatMoney(amount)}` : "—"}</dd>
+            <dt className="font-medium">Hasta öder</dt>
+            <dd className="text-right font-medium tabular-nums">
+              {valid ? formatMoney(base - amount) : "—"}
+            </dd>
+          </dl>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+              Vazgeç
+            </Button>
+            <Button type="submit" disabled={!valid}>
+              Uygula
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -118,10 +278,12 @@ export function PlanCard({
   actions: PlanActions
 }) {
   const live = plan.items.filter((i) => i.status !== "cancelled")
-  const total = live.reduce((s, i) => s + i.price, 0)
-  const done = live.filter((i) => i.status === "done").reduce((s, i) => s + i.price, 0)
+  const total = live.reduce((s, i) => s + itemNet(i), 0)
+  const done = live.filter((i) => i.status === "done").reduce((s, i) => s + itemNet(i), 0)
+  const discount = live.reduce((s, i) => s + i.discount, 0)
   const hasDone = live.some((i) => i.status === "done")
   const editable = canWrite && plan.status !== "rejected"
+  const [discounting, setDiscounting] = useState(false)
 
   return (
     <Card className={cn(plan.status === "rejected" && "opacity-70")}>
@@ -168,6 +330,14 @@ export function PlanCard({
                 <DropdownMenuItem onSelect={() => actions.edit(plan)}>
                   <Pencil /> Planı düzenle (ad, hekim)
                 </DropdownMenuItem>
+                {editable ? (
+                  <DropdownMenuItem
+                    disabled={!plan.items.some((i) => i.status === "planned" && i.price > 0)}
+                    onSelect={() => setDiscounting(true)}
+                  >
+                    <Percent /> İndirim uygula
+                  </DropdownMenuItem>
+                ) : null}
                 {plan.status === "draft" ? (
                   <DropdownMenuItem onSelect={() => actions.setStatus(plan, "rejected")}>
                     <X /> Hasta reddetti
@@ -216,9 +386,9 @@ export function PlanCard({
                   <TableCell className="whitespace-normal">{i.name}</TableCell>
                   <TableCell className="text-right">
                     {editable && i.status === "planned" ? (
-                      <PriceEditor item={i} onSave={(p) => actions.setItemPrice(i, p)} />
+                      <PriceEditor item={i} onSave={(v) => actions.setItemPrice(i, v)} />
                     ) : (
-                      <span className="tabular-nums">{formatMoney(i.price)}</span>
+                      <Amount item={i} />
                     )}
                   </TableCell>
                   <TableCell>
@@ -291,9 +461,16 @@ export function PlanCard({
               <TableRow>
                 <TableCell colSpan={2}>
                   Toplam
-                  {hasDone ? (
+                  {hasDone || discount ? (
                     <span className="ml-2 font-normal text-muted-foreground">
-                      (yapılan {formatMoney(done)})
+                      (
+                      {[
+                        hasDone ? `yapılan ${formatMoney(done)}` : null,
+                        discount ? `indirim ${formatMoney(discount)}` : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                      )
                     </span>
                   ) : null}
                 </TableCell>
@@ -313,6 +490,14 @@ export function PlanCard({
           </p>
         ) : null}
       </CardContent>
+      {editable ? (
+        <DiscountDialog
+          plan={plan}
+          open={discounting}
+          onOpenChange={setDiscounting}
+          onApply={(input) => actions.discount(plan, input)}
+        />
+      ) : null}
     </Card>
   )
 }

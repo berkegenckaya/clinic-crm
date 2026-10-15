@@ -15,6 +15,7 @@ import {
 } from "lucide-react"
 import Link from "next/link"
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts"
+import { RemindersCard } from "@/components/notifications/reminders-card"
 import { PageHeader } from "@/components/page-header"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -206,6 +207,8 @@ export function Dashboard() {
           </>
         }
       />
+
+      <RemindersCard />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {canPatients ? (

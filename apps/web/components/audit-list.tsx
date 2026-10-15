@@ -2,6 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query"
 import { History } from "lucide-react"
+import { ListPager, usePages } from "@/components/list-pager"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Skeleton } from "@/components/ui/skeleton"
 import { api, qs } from "@/lib/api"
@@ -38,6 +39,20 @@ const ACTION_LABELS: Record<string, string> = {
   "catalog.update": "Katalog güncellendi",
   "catalog.delete": "Katalogdan tedavi silindi",
   "catalog.load_defaults": "Varsayılan tedavi kataloğu yüklendi",
+  "treatment_plan.discount": "Plana indirim uygulandı",
+  "payment.create": "Tahsilat alındı",
+  "payment.refund": "İade yapıldı",
+  "payment.cancel": "Tahsilat / iade iptal edildi",
+  "installment_plan.create": "Taksit planı oluşturuldu",
+  "installment_plan.cancel": "Taksit planı kaldırıldı",
+  "expense.create": "Gider eklendi",
+  "expense.update": "Gider güncellendi",
+  "expense.delete": "Gider silindi",
+  "commission.update": "Hakediş oranı değişti",
+  "patient.export": "Belge yazdırıldı / dışa aktarıldı",
+  "list.export": "Liste Excel'e aktarıldı",
+  "anamnesis.view": "Anamnez görüntülendi",
+  "anamnesis.record": "Anamnez kaydedildi",
   "support.grant": "Destek erişimi verildi",
   "support.revoke": "Destek erişimi kaldırıldı",
   "support.patients_list": "Destek ekibi hasta listesini görüntüledi",
@@ -59,6 +74,7 @@ export function AuditList({ patientId }: { patientId?: string }) {
     e.actorType === "user"
       ? (members.data?.find((m) => m.userId === e.actorId)?.fullName ?? "Kullanıcı")
       : ACTOR_LABELS[e.actorType]
+  const pager = usePages(audit.data, 15)
 
   if (audit.isPending) {
     return (
@@ -84,16 +100,19 @@ export function AuditList({ patientId }: { patientId?: string }) {
   }
 
   return (
-    <ol className="relative grid gap-4 border-l pl-5">
-      {audit.data.map((e) => (
-        <li key={`${e.id}-${e.occurredAt}`} className="relative">
-          <span className="absolute top-1.5 -left-[1.6rem] size-2.5 rounded-full border-2 border-background bg-primary" />
-          <p className="text-sm">{ACTION_LABELS[e.action] ?? e.action}</p>
-          <p className="text-xs text-muted-foreground">
-            {nameOf(e)} · {formatDateTime(e.occurredAt)}
-          </p>
-        </li>
-      ))}
-    </ol>
+    <div>
+      <ol className="relative grid gap-4 border-l pl-5">
+        {pager.rows.map((e) => (
+          <li key={`${e.id}-${e.occurredAt}`} className="relative">
+            <span className="absolute top-1.5 -left-[1.6rem] size-2.5 rounded-full border-2 border-background bg-primary" />
+            <p className="text-sm">{ACTION_LABELS[e.action] ?? e.action}</p>
+            <p className="text-xs text-muted-foreground">
+              {nameOf(e)} · {formatDateTime(e.occurredAt)}
+            </p>
+          </li>
+        ))}
+      </ol>
+      <ListPager {...pager} />
+    </div>
   )
 }

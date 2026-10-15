@@ -1,10 +1,10 @@
 # Durum
 
-_Son güncelleme: 2026-10-14_
+_Son güncelleme: 2026-10-15_
 
 ## Nerede kaldık
 
-**F0 (Temel + DevOps) kod tarafı tamam; AWS'ye henüz hiçbir şey kurulmadı.** Hiçbir şey commit edilmedi (kullanıcı istemedi).
+**F0 (Temel + DevOps) kod tarafı tamam; AWS'ye henüz hiçbir şey kurulmadı.** Kod GitHub'da: private repo `berkegenckaya/clinic-crm` (`main`), CI yeşil. Deploy, repo değişkeni `DEPLOY_ENABLED=true` olana kadar atlanır.
 
 Hazır olanlar:
 
@@ -46,19 +46,37 @@ Hazır olanlar:
 - Kullanım turu (K-020 devamı, migration `0007_treatment_effects`): "Bugün yapıldı", tedavi yapılınca şemanın otomatik güncellenmesi, hızlı ekle düğmeleri, tedavi geçmişi, Tedaviler sayfasında satırdan işlem + yan panel, plan hekimi düzenleme, fiyatsız tedavi ekleyebilme. 8 klinik entegrasyon testi (toplam 53).
 - Kullanıcı test etti (2026-10-14).
 
-## F1 — Anamnez, dışa aktarma, özet ekranı (K-021, K-022, K-023) — tamam, kullanıcı henüz test etmedi
+## F1 — Anamnez, dışa aktarma, özet ekranı (K-021, K-022, K-023) — tamam, kullanıcı test etti (2026-10-15, sorun bildirmedi); arkadaşı repoya eklendi
 
 - **Anamnez**: hasta kartında "Anamnez" sekmesi (standart form, sürüm geçmişi), kritik uyarı rozetleri hasta başlığında ve Tedaviler yan panelinde. API `/patients/:id/anamnesis` (+ `/history`), migration yok.
 - **Dışa aktarma**: `/print/patients/:id?doc=plan|history|file` (A4 yazdırma → PDF); plan kartında "Yazdır", hasta başlığında "Dışa aktar". CSV: Tedaviler, Hastalar (`reports.view`), Randevular (takvim, ikon düğme). Audit uçları `POST /patients/:id/exports`, `POST /exports`. `SessionGate` panel kabuğundan ayrıldı (print layout'u da kullanır).
 - **Bilgiler sekmesi özeti** (kullanıcı önerisi): `components/patient-overview.tsx` — anamnez, tedavi (bekleyen/teklif/yapılan + son yapılanlar), randevu (sıradaki, son geliş, gelmedi sayısı) kartları, "Ayrıntı/Tümü" ile sekmeye geçiş. Mobilde sekme şeridi yatay kayar.
 - **Tedaviler sayfası** (kullanıcı isteği): hastaya göre gruplu tablo + arama, tür, bekleme süresi, dönem, sıralama, tümünü aç/kapat; CSV filtrelenmiş görünümü verir.
-- **README.md + `pnpm local:setup`**: kullanıcının arkadaşı lokal test edecek (kod henüz commit/push edilmedi — paylaşım yolu kullanıcıda).
+- **README.md + `pnpm local:setup`**: kullanıcının arkadaşı lokal test edecek (repo paylaşımı: GitHub collaborator).
 - 56 entegrasyon testi; headless tarayıcıda doğrulandı (anamnez akışı, 3 PDF belgesi + gerçek A4 PDF render, CSV indirmeleri, özet kartları, gruplu Tedaviler filtreleri, 390px mobil).
 
-## Sırada (F1 devam)
+## F2 — Finans (K-024) — tamam, kullanıcı testi bekliyor
 
-1. Kullanıcı (ve arkadaşı) anamnez, dışa aktarma, Bilgiler özeti ve yeni Tedaviler ekranını test eder; geri bildirime göre düzeltme. Açık küçük işler BACKLOG'da (bulgu düzenleme, köprü aralığı).
-2. Dosya/röntgen (S3 presigned; lokal için MinIO veya disk) — kullanıcının seçtiği sıra: Anamnez → Export → **Dosyalar**.
+- Migration `0008_finance`: `payments` (silme/değiştirme trigger'la engelli, iptal edilir), `installment_plans` + `installments`, `expenses`; `treatment_plan_items.discount`.
+- API modülü `finance`: `/patients/:id/account`, `/patients/:id/payments`, `/payments/:id/cancel`, `/payments`, `/finance/summary|debtors|earnings`, `/finance/commissions/:membershipId`, `/patients/:id/installment-plans`, `/installment-plans/:id`, `/expenses`. Klinik tarafı: `/treatment-plans/:id/discount`, kalemde `discount`. Hasta belgesi audit'i tür bazında izin kontrolü (`PATIENT_EXPORT_PERMISSION`).
+- Web: hasta kartında **Finans** sekmesi (özet, hareketler + yürüyen bakiye, tahsilat/iade, iptal, taksit, makbuz/ekstre), başlıkta bakiye rozeti, Bilgiler'de "Hesap" kartı; `/finance` sekmeleri Özet · Tahsilatlar · Borçlular · Kasa · Giderler · Hakediş; plan kartında indirim (kalem popover'ı + "İndirim uygula"); yazdırma `/print/patients/:id/finance?doc=receipt|statement`.
+- Kullanıcı isteği (2026-10-15): uzun listeler sayfalanır — `ListPager` (işlem geçmişi 15, diğerleri 20–25).
+- 62 entegrasyon + 23 birim testi; headless tarayıcıda uçtan uca doğrulandı.
+
+## Bildirimler + taksit takibi (K-025) — tamam, kullanıcı testi bekliyor
+
+- Migration `0009_notifications` (`notification_states`). API `GET /notifications`, `POST /notifications/mark` (read/unread/snooze), `GET /finance/installments`.
+- Web: başlıkta zil (okunmamış sayısı, son 8), `/notifications` (Yeni / Ertelenen / Okunan, tür filtresi, sayfalı), gösterge panelinde "Hatırlatmalar", Finans → Taksitler (gecikenler / bugün / 7 gün / 30 gün / tümü, satırdan tahsilat).
+- 65 entegrasyon testi; headless tarayıcıda doğrulandı (masaüstü + 390px).
+
+## Sırada
+
+**Kullanıcı isteği (2026-10-15): kenar çubuğunda hâlâ "Yakında" olan menüler doldurulacak** — Finans bitti; kalan: Stok (`/inventory`), İletişim (`/messages`, F3), Raporlar (`/reports`). Hangisiyle başlanacağı ve kapsamı kullanıcıyla konuşulacak (öneri: Finans → tahsilat/borç, onaylı plan tutarlarına bağlı; Raporlar mevcut veriden). UI kuralı: önce tasarım konuşulur. AWS/deploy en sona bırakıldı.
+
+Bekleyen F1 işleri:
+
+1. Dosya/röntgen (S3 presigned; lokal için MinIO veya disk).
+2. Bulgu düzenleme, köprü aralığı (BACKLOG).
 3. Randevu: süre değiştirme (alt kenardan sürükleme), hatırlatma (F3 SMS), realtime (SSE), hekim `own` kapsamı, klinik saat dilimine göre ızgara.
 4. Rakipten içe aktarma (hasta + randevu, CSV/Excel).
 
@@ -70,6 +88,6 @@ Hazır olanlar:
 
 ## Sıradaki adım
 
-1. F1 devamı (yukarıdaki "Sırada").
-2. Kullanıcı hesapları hazırlayınca: `docs/KURULUM.md` → bootstrap → global → staging apply → ilk deploy (`setup: true`).
-3. F1: randevu takvimi, odontogram, tedavi planı, dosyalar, içe aktarma.
+1. Kullanıcı Finans'ı test etsin; sonra kalan "Yakında" menülerinden (Stok, İletişim, Raporlar) seçtiğiyle devam et (yukarıdaki "Sırada"); tasarımı önce konuş.
+2. F1 kalanları: dosya/röntgen, randevu eklentileri, içe aktarma.
+3. En son: AWS hesapları hazır olunca `docs/KURULUM.md` → bootstrap → global → staging apply → `DEPLOY_ENABLED=true` → ilk deploy (`setup: true`).

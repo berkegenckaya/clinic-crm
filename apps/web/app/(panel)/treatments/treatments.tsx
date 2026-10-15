@@ -66,6 +66,7 @@ import { useCan } from "@/hooks/use-me"
 import { api, qs } from "@/lib/api"
 import {
   formatMoney,
+  itemNet,
   ITEM_STATUS_LABELS,
   itemLocation,
   PLAN_STATUS_LABELS,
@@ -97,7 +98,7 @@ const VIEWS: Record<View, { label: string; query: Record<string, string> }> = {
 
 const LIMIT = 500
 const DAY = 86_400_000
-const sum = (rows: Row[] | undefined) => rows?.reduce((s, r) => s + r.price, 0)
+const sum = (rows: Row[] | undefined) => rows?.reduce((s, r) => s + itemNet(r), 0)
 const lower = (s: string) => s.toLocaleLowerCase("tr-TR")
 
 // --- period (done view) -------------------------------------------------------
@@ -268,14 +269,14 @@ export function Treatments() {
         byPatient.set(r.patient.id, {
           patient: r.patient,
           rows: [r],
-          total: r.price,
+          total: itemNet(r),
           date,
           doctors: r.doctorName ? [r.doctorName] : [],
         })
         continue
       }
       g.rows.push(r)
-      g.total += r.price
+      g.total += itemNet(r)
       g.date = view === "done" ? Math.max(g.date, date) : Math.min(g.date, date)
       if (r.doctorName && !g.doctors.includes(r.doctorName)) g.doctors.push(r.doctorName)
     }
@@ -359,7 +360,7 @@ export function Treatments() {
           r.doctorName,
           ITEM_STATUS_LABELS[r.status],
           csvDate(r.doneAt ?? r.createdAt),
-          csvMoney(r.price),
+          csvMoney(itemNet(r)),
         ]),
       ),
     ).catch((e) => toast.error(errorMessage(e)))
@@ -670,7 +671,7 @@ export function Treatments() {
                                 {formatDate(view === "done" ? r.doneAt : r.createdAt)}
                               </TableCell>
                               <TableCell className="text-right tabular-nums">
-                                {formatMoney(r.price)}
+                                {formatMoney(itemNet(r))}
                               </TableCell>
                               {canWrite ? (
                                 <TableCell className="text-right">

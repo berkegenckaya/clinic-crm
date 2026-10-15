@@ -22,6 +22,11 @@ describe("role permissions", () => {
     expect(hasPermission("assistant", "clinical.write")).toBe(false)
   })
 
+  it("doctors see no money (K-024)", () => {
+    for (const p of ["finance.collect", "finance.read", "finance.write"] as const)
+      expect(hasPermission("doctor", p)).toBe(false)
+  })
+
   it("every role can read basic clinic data (branches, staff list)", () => {
     for (const role of ["owner", "admin", "doctor", "assistant", "accountant"] as const)
       expect(hasPermission(role, "clinic.read")).toBe(true)

@@ -57,6 +57,20 @@
       "when": 1791987145356,
       "tag": "0007_treatment_effects",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1792060131831,
+      "tag": "0008_finance",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1792061804065,
+      "tag": "0009_notifications",
+      "breakpoints": true
     }
   ]
 }

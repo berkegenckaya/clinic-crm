@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
 import { SidebarTrigger } from "@/components/ui/sidebar"
+import { NotificationBell } from "@/components/notifications/notification-bell"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { titleFor } from "@/lib/nav"
 import { type ThemePreference, useTheme } from "@/lib/theme"
@@ -32,6 +33,7 @@ export function SiteHeader() {
       <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-4" />
       <span className="truncate text-sm font-medium">{titleFor(pathname) ?? ""}</span>
       <div className="ml-auto flex items-center gap-1">
+        <NotificationBell />
         <Tooltip>
           <TooltipTrigger asChild>
             <Button

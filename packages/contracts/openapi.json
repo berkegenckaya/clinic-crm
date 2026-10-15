@@ -1620,10 +1620,17 @@
                     "enum": [
                       "treatment_plan",
                       "treatment_history",
-                      "patient_file"
+                      "patient_file",
+                      "receipt",
+                      "account_statement"
                     ]
                   },
                   "planId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "paymentId": {
                     "type": "string",
                     "format": "uuid",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
@@ -1655,7 +1662,7 @@
         "tags": [
           "exports"
         ],
-        "x-required-permission": "clinical.read"
+        "x-required-permission": "patients.read"
       }
     },
     "/api/v1/exports": {
@@ -1674,7 +1681,12 @@
                     "enum": [
                       "patients",
                       "treatments",
-                      "appointments"
+                      "appointments",
+                      "payments",
+                      "debtors",
+                      "expenses",
+                      "earnings",
+                      "installments"
                     ]
                   },
                   "count": {
@@ -2841,6 +2853,92 @@
         "x-required-permission": "clinical.write"
       }
     },
+    "/api/v1/treatment-plans/{id}/discount": {
+      "post": {
+        "operationId": "ClinicalController_discountPlan",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "percent"
+                        ]
+                      },
+                      "value": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "value"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "amount"
+                        ]
+                      },
+                      "value": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 100000000000
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "value"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "PERMISSION_DENIED · MFA_REQUIRED · CLINIC_NOT_SELECTED · CLINIC_SUSPENDED · CSRF_FAILED"
+          }
+        },
+        "security": [
+          {
+            "clinic-session": []
+          },
+          {
+            "csrf": []
+          }
+        ],
+        "tags": [
+          "clinical"
+        ],
+        "x-required-permission": "clinical.write"
+      }
+    },
     "/api/v1/treatment-plan-items": {
       "get": {
         "operationId": "ClinicalController_listItems",
@@ -2964,6 +3062,11 @@
                     ]
                   },
                   "price": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100000000000
+                  },
+                  "discount": {
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 100000000000
@@ -3243,6 +3346,1001 @@
           "clinical"
         ],
         "x-required-permission": "clinical.read"
+      }
+    },
+    "/api/v1/patients/{patientId}/account": {
+      "get": {
+        "operationId": "FinanceController_account",
+        "parameters": [
+          {
+            "name": "patientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "PERMISSION_DENIED · MFA_REQUIRED · CLINIC_NOT_SELECTED · CLINIC_SUSPENDED · CSRF_FAILED"
+          }
+        },
+        "security": [
+          {
+            "clinic-session": []
+          },
+          {
+            "csrf": []
+          }
+        ],
+        "tags": [
+          "finance"
+        ],
+        "x-required-permission": "finance.collect"
+      }
+    },
+    "/api/v1/patients/{patientId}/payments": {
+      "post": {
+        "operationId": "FinanceController_createPayment",
+        "parameters": [
+          {
+            "name": "patientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "default": "payment",
+                    "type": "string",
+                    "enum": [
+                      "payment",
+                      "refund"
+                    ]
+                  },
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "cash",
+                      "card",
+                      "transfer",
+                      "other"
+                    ]
+                  },
+                  "amount": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100000000000
+                  },
+                  "paidAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                  },
+                  "planId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "branchId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "notes": {
+                    "type": "string",
+                    "maxLength": 1000
+                  }
+                },
+                "required": [
+                  "method",
+                  "amount"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "PERMISSION_DENIED · MFA_REQUIRED · CLINIC_NOT_SELECTED · CLINIC_SUSPENDED · CSRF_FAILED"
+          }
+        },
+        "security": [
+          {
+            "clinic-session": []
+          },
+          {
+            "csrf": []
+          }
+        ],
+        "tags": [
+          "finance"
+        ],
+        "x-required-permission": "finance.collect"
+      }
+    },
+    "/api/v1/payments/{id}/cancel": {
+      "post": {
+        "operationId": "FinanceController_cancelPayment",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "reason"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "PERMISSION_DENIED · MFA_REQUIRED · CLINIC_NOT_SELECTED · CLINIC_SUSPENDED · CSRF_FAILED"
+          }
+        },
+        "security": [
+          {
+            "clinic-session": []
+          },
+          {
+            "csrf": []
+          }
+        ],
+        "tags": [
+          "finance"
+        ],
+        "x-required-permission": "finance.write"
+      }
+    },
+    "/api/v1/payments": {
+      "get": {
+        "operationId": "FinanceController_listPayments",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+            }
+          },
+          {
+            "name": "method",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "cash",
+                "card",
+                "transfer",
+                "other"
+              ]
+            }
+          },
+          {
+            "name": "includeCancelled",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 500,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2000
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "PERMISSION_DENIED · MFA_REQUIRED · CLINIC_NOT_SELECTED · CLINIC_SUSPENDED · CSRF_FAILED"
+          }
+        },
+        "security": [
+          {
+            "clinic-session": []
+          },
+          {
+            "csrf": []
+          }
+        ],
+        "tags": [
+          "finance"
+        ],
+        "x-required-permission": "finance.read"
+      }
+    },
+    "/api/v1/finance/summary": {
+      "get": {
+        "operationId": "FinanceController_summary",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "PERMISSION_DENIED · MFA_REQUIRED · CLINIC_NOT_SELECTED · CLINIC_SUSPENDED · CSRF_FAILED"
+          }
+        },
+        "security": [
+          {
+            "clinic-session": []
+          },
+          {
+            "csrf": []
+          }
+        ],
+        "tags": [
+          "finance"
+        ],
+        "x-required-permission": "finance.read"
+      }
+    },
+    "/api/v1/finance/debtors": {
+      "get": {
+        "operationId": "FinanceController_debtors",
+        "parameters": [],
+        "responses": {
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "PERMISSION_DENIED · MFA_REQUIRED · CLINIC_NOT_SELECTED · CLINIC_SUSPENDED · CSRF_FAILED"
+          }
+        },
+        "security": [
+          {
+            "clinic-session": []
+          },
+          {
+            "csrf": []
+          }
+        ],
+        "tags": [
+          "finance"
+        ],
+        "x-required-permission": "finance.read"
+      }
+    },
+    "/api/v1/finance/installments": {
+      "get": {
+        "operationId": "FinanceController_installments",
+        "parameters": [],
+        "responses": {
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "PERMISSION_DENIED · MFA_REQUIRED · CLINIC_NOT_SELECTED · CLINIC_SUSPENDED · CSRF_FAILED"
+          }
+        },
+        "security": [
+          {
+            "clinic-session": []
+          },
+          {
+            "csrf": []
+          }
+        ],
+        "tags": [
+          "finance"
+        ],
+        "x-required-permission": "finance.read"
+      }
+    },
+    "/api/v1/finance/earnings": {
+      "get": {
+        "operationId": "FinanceController_earnings",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "PERMISSION_DENIED · MFA_REQUIRED · CLINIC_NOT_SELECTED · CLINIC_SUSPENDED · CSRF_FAILED"
+          }
+        },
+        "security": [
+          {
+            "clinic-session": []
+          },
+          {
+            "csrf": []
+          }
+        ],
+        "tags": [
+          "finance"
+        ],
+        "x-required-permission": "finance.read"
+      }
+    },
+    "/api/v1/finance/commissions/{membershipId}": {
+      "patch": {
+        "operationId": "FinanceController_setCommission",
+        "parameters": [
+          {
+            "name": "membershipId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "rateBp": {
+                    "nullable": true,
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10000
+                  }
+                },
+                "required": [
+                  "rateBp"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "PERMISSION_DENIED · MFA_REQUIRED · CLINIC_NOT_SELECTED · CLINIC_SUSPENDED · CSRF_FAILED"
+          }
+        },
+        "security": [
+          {
+            "clinic-session": []
+          },
+          {
+            "csrf": []
+          }
+        ],
+        "tags": [
+          "finance"
+        ],
+        "x-required-permission": "finance.write"
+      }
+    },
+    "/api/v1/patients/{patientId}/installment-plans": {
+      "post": {
+        "operationId": "FinanceController_createSchedule",
+        "parameters": [
+          {
+            "name": "patientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "total": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100000000000
+                  },
+                  "count": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 60
+                  },
+                  "firstDueDate": {
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                  },
+                  "intervalMonths": {
+                    "default": 1,
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 12
+                  },
+                  "notes": {
+                    "type": "string",
+                    "maxLength": 1000
+                  }
+                },
+                "required": [
+                  "total",
+                  "count",
+                  "firstDueDate"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "PERMISSION_DENIED · MFA_REQUIRED · CLINIC_NOT_SELECTED · CLINIC_SUSPENDED · CSRF_FAILED"
+          }
+        },
+        "security": [
+          {
+            "clinic-session": []
+          },
+          {
+            "csrf": []
+          }
+        ],
+        "tags": [
+          "finance"
+        ],
+        "x-required-permission": "finance.write"
+      }
+    },
+    "/api/v1/installment-plans/{id}": {
+      "delete": {
+        "operationId": "FinanceController_cancelSchedule",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "PERMISSION_DENIED · MFA_REQUIRED · CLINIC_NOT_SELECTED · CLINIC_SUSPENDED · CSRF_FAILED"
+          }
+        },
+        "security": [
+          {
+            "clinic-session": []
+          },
+          {
+            "csrf": []
+          }
+        ],
+        "tags": [
+          "finance"
+        ],
+        "x-required-permission": "finance.write"
+      }
+    },
+    "/api/v1/expenses": {
+      "get": {
+        "operationId": "FinanceController_listExpenses",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+            }
+          },
+          {
+            "name": "category",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "rent",
+                "salary",
+                "lab",
+                "supplies",
+                "utilities",
+                "tax",
+                "marketing",
+                "other"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "PERMISSION_DENIED · MFA_REQUIRED · CLINIC_NOT_SELECTED · CLINIC_SUSPENDED · CSRF_FAILED"
+          }
+        },
+        "security": [
+          {
+            "clinic-session": []
+          },
+          {
+            "csrf": []
+          }
+        ],
+        "tags": [
+          "finance"
+        ],
+        "x-required-permission": "finance.read"
+      },
+      "post": {
+        "operationId": "FinanceController_createExpense",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "category": {
+                    "type": "string",
+                    "enum": [
+                      "rent",
+                      "salary",
+                      "lab",
+                      "supplies",
+                      "utilities",
+                      "tax",
+                      "marketing",
+                      "other"
+                    ]
+                  },
+                  "description": {
+                    "type": "string",
+                    "maxLength": 300
+                  },
+                  "amount": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100000000000
+                  },
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "cash",
+                      "card",
+                      "transfer",
+                      "other"
+                    ]
+                  },
+                  "spentOn": {
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                  },
+                  "branchId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  }
+                },
+                "required": [
+                  "category",
+                  "amount",
+                  "method",
+                  "spentOn"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "PERMISSION_DENIED · MFA_REQUIRED · CLINIC_NOT_SELECTED · CLINIC_SUSPENDED · CSRF_FAILED"
+          }
+        },
+        "security": [
+          {
+            "clinic-session": []
+          },
+          {
+            "csrf": []
+          }
+        ],
+        "tags": [
+          "finance"
+        ],
+        "x-required-permission": "finance.write"
+      }
+    },
+    "/api/v1/expenses/{id}": {
+      "patch": {
+        "operationId": "FinanceController_updateExpense",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "category": {
+                    "type": "string",
+                    "enum": [
+                      "rent",
+                      "salary",
+                      "lab",
+                      "supplies",
+                      "utilities",
+                      "tax",
+                      "marketing",
+                      "other"
+                    ]
+                  },
+                  "description": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 300
+                  },
+                  "amount": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100000000000
+                  },
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "cash",
+                      "card",
+                      "transfer",
+                      "other"
+                    ]
+                  },
+                  "spentOn": {
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                  },
+                  "branchId": {
+                    "nullable": true,
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "PERMISSION_DENIED · MFA_REQUIRED · CLINIC_NOT_SELECTED · CLINIC_SUSPENDED · CSRF_FAILED"
+          }
+        },
+        "security": [
+          {
+            "clinic-session": []
+          },
+          {
+            "csrf": []
+          }
+        ],
+        "tags": [
+          "finance"
+        ],
+        "x-required-permission": "finance.write"
+      },
+      "delete": {
+        "operationId": "FinanceController_removeExpense",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "PERMISSION_DENIED · MFA_REQUIRED · CLINIC_NOT_SELECTED · CLINIC_SUSPENDED · CSRF_FAILED"
+          }
+        },
+        "security": [
+          {
+            "clinic-session": []
+          },
+          {
+            "csrf": []
+          }
+        ],
+        "tags": [
+          "finance"
+        ],
+        "x-required-permission": "finance.write"
+      }
+    },
+    "/api/v1/notifications": {
+      "get": {
+        "operationId": "NotificationsController_list",
+        "parameters": [],
+        "responses": {
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "PERMISSION_DENIED · MFA_REQUIRED · CLINIC_NOT_SELECTED · CLINIC_SUSPENDED · CSRF_FAILED"
+          }
+        },
+        "security": [
+          {
+            "clinic-session": []
+          },
+          {
+            "csrf": []
+          }
+        ],
+        "tags": [
+          "notifications"
+        ],
+        "x-required-permission": "clinic.read"
+      }
+    },
+    "/api/v1/notifications/mark": {
+      "post": {
+        "operationId": "NotificationsController_mark",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "read"
+                        ]
+                      },
+                      "keys": {
+                        "minItems": 1,
+                        "maxItems": 500,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 3,
+                          "maxLength": 120
+                        }
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "keys"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "unread"
+                        ]
+                      },
+                      "keys": {
+                        "minItems": 1,
+                        "maxItems": 500,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 3,
+                          "maxLength": 120
+                        }
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "keys"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "snooze"
+                        ]
+                      },
+                      "keys": {
+                        "minItems": 1,
+                        "maxItems": 500,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 3,
+                          "maxLength": 120
+                        }
+                      },
+                      "until": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "keys",
+                      "until"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "PERMISSION_DENIED · MFA_REQUIRED · CLINIC_NOT_SELECTED · CLINIC_SUSPENDED · CSRF_FAILED"
+          }
+        },
+        "security": [
+          {
+            "clinic-session": []
+          },
+          {
+            "csrf": []
+          }
+        ],
+        "tags": [
+          "notifications"
+        ],
+        "x-required-permission": "clinic.read"
       }
     },
     "/api/v1/platform/auth/login": {

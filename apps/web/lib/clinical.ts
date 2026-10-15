@@ -39,6 +39,8 @@ export type PlanItem = {
   surfaces: ToothSurface[]
   jaw: "upper" | "lower" | null
   price: number
+  /** Kuruş off the price (K-024). */
+  discount: number
   currency: string
   status: ItemStatus
   doneAt: string | null
@@ -138,6 +140,9 @@ export const JAW_LABELS = { upper: "Üst çene", lower: "Alt çene" } as const
 const money = new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY" })
 /** Kuruş → "₺1.250,00". */
 export const formatMoney = (kurus: number) => money.format(kurus / 100)
+
+/** What the patient pays for a line: price minus discount (K-024). */
+export const itemNet = (i: { price: number; discount: number }) => i.price - i.discount
 
 /** "1.250,50" / "1250.5" / "1250" → kuruş; null when empty or invalid. */
 export function parseMoney(text: string): number | null {

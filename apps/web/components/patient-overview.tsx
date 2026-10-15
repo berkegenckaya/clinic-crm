@@ -19,7 +19,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { api } from "@/lib/api"
 import { anamnesisAlerts } from "@/lib/anamnesis"
 import { formatDayTitle, STATUS_LABELS, timeOf, toDateParam } from "@/lib/calendar"
-import { formatMoney, itemLocation, type TreatmentPlan } from "@/lib/clinical"
+import { formatMoney, itemLocation, itemNet, type TreatmentPlan } from "@/lib/clinical"
 import { formatDate } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
@@ -116,7 +116,7 @@ export function TreatmentOverview({
   const done = items
     .filter((i) => i.status === "done" && i.doneAt)
     .sort((a, b) => Date.parse(b.doneAt!) - Date.parse(a.doneAt!))
-  const sum = (list: typeof items) => list.reduce((s, i) => s + i.price, 0)
+  const sum = (list: typeof items) => list.reduce((s, i) => s + itemNet(i), 0)
 
   return (
     <Card>

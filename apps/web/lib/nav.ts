@@ -1,5 +1,6 @@
 import type { Permission } from "@clinic/contracts"
 import {
+  Bell,
   Building2,
   CalendarDays,
   ClipboardList,
@@ -40,7 +41,7 @@ export const MAIN_NAV: NavItem[] = [
     icon: ClipboardList,
     permission: "clinical.read",
   },
-  { title: "Finans", href: "/finance", icon: Wallet, permission: "finance.read", soon: true },
+  { title: "Finans", href: "/finance", icon: Wallet, permission: "finance.read" },
   { title: "Stok", href: "/inventory", icon: Package, soon: true },
   { title: "İletişim", href: "/messages", icon: MessageSquareText, soon: true },
   { title: "Raporlar", href: "/reports", icon: PieChart, permission: "reports.view", soon: true },
@@ -52,7 +53,10 @@ export const CLINIC_NAV: NavItem[] = [
   { title: "Klinik ayarları", href: "/settings", icon: Settings },
 ]
 
-export const ACCOUNT_NAV: NavItem[] = [{ title: "Güvenlik", href: "/security", icon: ShieldCheck }]
+export const ACCOUNT_NAV: NavItem[] = [
+  { title: "Bildirimler", href: "/notifications", icon: Bell },
+  { title: "Güvenlik", href: "/security", icon: ShieldCheck },
+]
 
 /** Breadcrumb title for a path (first matching nav prefix). */
 export function titleFor(pathname: string): string | undefined {

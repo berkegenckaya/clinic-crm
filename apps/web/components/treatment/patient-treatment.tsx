@@ -305,11 +305,13 @@ export function PatientTreatment({ patientId }: { patientId: string }) {
       if (status === "done" && plan?.status === "draft") return setApproveFor({ plan, item })
       return run("plans", () => api.patch(`/treatment-plan-items/${item.id}`, { status }))
     },
-    setItemPrice: (item, price) =>
+    setItemPrice: (item, v) =>
+      run("plans", () => api.patch(`/treatment-plan-items/${item.id}`, v), "Fiyat güncellendi"),
+    discount: (plan, input) =>
       run(
         "plans",
-        () => api.patch(`/treatment-plan-items/${item.id}`, { price }),
-        "Fiyat güncellendi",
+        () => api.post(`/treatment-plans/${plan.id}/discount`, input),
+        "İndirim uygulandı",
       ),
     removeItem: (item) => run("plans", () => api.delete(`/treatment-plan-items/${item.id}`)),
   }

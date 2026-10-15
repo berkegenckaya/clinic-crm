@@ -17,6 +17,7 @@ import { useState } from "react"
 import { toast } from "sonner"
 import { AnamnesisAlerts, PatientAnamnesis } from "@/components/anamnesis/patient-anamnesis"
 import { AuditList } from "@/components/audit-list"
+import { AccountOverview, BalanceBadge, PatientAccount } from "@/components/finance/patient-account"
 import { PatientAppointments } from "@/components/patient-appointments"
 import { PatientForm, patientDefaults } from "@/components/patient-form"
 import {
@@ -96,6 +97,7 @@ export function PatientDetail() {
   const canAudit = useCan("audit.read")
   const canAppointments = useCan("appointments.read")
   const canClinical = useCan("clinical.read")
+  const canFinance = useCan("finance.collect")
   const [editing, setEditing] = useState(false)
   const [tab, setTab] = useState(useSearchParams().get("tab") ?? "info")
 
@@ -176,6 +178,7 @@ export function PatientDetail() {
                 KVKK onayı yok
               </Badge>
             )}
+            {canFinance ? <BalanceBadge patientId={p.id} /> : null}
             {canClinical ? <AnamnesisAlerts patientId={p.id} /> : null}
           </div>
         </div>
@@ -237,13 +240,14 @@ export function PatientDetail() {
       </div>
 
       <Tabs value={tab} onValueChange={setTab}>
-        {/* Five tabs do not fit a phone: the strip scrolls instead of the page. */}
+        {/* Six tabs do not fit a phone: the strip scrolls instead of the page. */}
         <div className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
           <TabsList>
             <TabsTrigger value="info">Bilgiler</TabsTrigger>
             {canClinical ? <TabsTrigger value="anamnesis">Anamnez</TabsTrigger> : null}
             {canClinical ? <TabsTrigger value="treatment">Tedavi</TabsTrigger> : null}
             {canAppointments ? <TabsTrigger value="appointments">Randevular</TabsTrigger> : null}
+            {canFinance ? <TabsTrigger value="finance">Finans</TabsTrigger> : null}
             {canAudit ? <TabsTrigger value="history">İşlem geçmişi</TabsTrigger> : null}
           </TabsList>
         </div>
@@ -287,6 +291,9 @@ export function PatientDetail() {
           <div className="grid content-start gap-4">
             {canClinical ? (
               <AnamnesisOverview patientId={p.id} onOpen={() => setTab("anamnesis")} />
+            ) : null}
+            {canFinance ? (
+              <AccountOverview patientId={p.id} onOpen={() => setTab("finance")} />
             ) : null}
             {canAppointments ? (
               <AppointmentOverview patientId={p.id} onOpen={() => setTab("appointments")} />
@@ -334,6 +341,11 @@ export function PatientDetail() {
                 <PatientAppointments patientId={p.id} />
               </CardContent>
             </Card>
+          </TabsContent>
+        ) : null}
+        {canFinance ? (
+          <TabsContent value="finance" className="mt-4">
+            <PatientAccount patientId={p.id} patientName={fullName} />
           </TabsContent>
         ) : null}
         {canAudit ? (

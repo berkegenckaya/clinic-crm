@@ -171,20 +171,52 @@ export type ListPatientsInput = z.infer<typeof listPatientsSchema>
 
 // --- exports (K-022) --------------------------------------------------------
 /** Printed / saved-as-PDF documents of one patient. */
-export const PATIENT_EXPORT_KINDS = ["treatment_plan", "treatment_history", "patient_file"] as const
+export const PATIENT_EXPORT_KINDS = [
+  "treatment_plan",
+  "treatment_history",
+  "patient_file",
+  "receipt",
+  "account_statement",
+] as const
+/** Permission needed for each patient document (on top of reading the patient). */
+export const PATIENT_EXPORT_PERMISSION = {
+  treatment_plan: "clinical.read",
+  treatment_history: "clinical.read",
+  patient_file: "clinical.read",
+  receipt: "finance.collect",
+  account_statement: "finance.collect",
+} as const satisfies Record<
+  (typeof PATIENT_EXPORT_KINDS)[number],
+  import("./permissions.js").Permission
+>
 /** Spreadsheet (CSV) exports of clinic lists. */
-export const LIST_EXPORT_KINDS = ["patients", "treatments", "appointments"] as const
+export const LIST_EXPORT_KINDS = [
+  "patients",
+  "treatments",
+  "appointments",
+  "payments",
+  "debtors",
+  "expenses",
+  "earnings",
+  "installments",
+] as const
 export type ListExportKind = (typeof LIST_EXPORT_KINDS)[number]
 /** Permission needed to export each list (on top of reading it). */
 export const LIST_EXPORT_PERMISSION = {
   patients: "reports.view",
   treatments: "clinical.read",
   appointments: "appointments.read",
+  payments: "finance.read",
+  debtors: "finance.read",
+  expenses: "finance.read",
+  earnings: "finance.read",
+  installments: "finance.read",
 } as const satisfies Record<ListExportKind, import("./permissions.js").Permission>
 
 export const patientExportSchema = z.object({
   kind: z.enum(PATIENT_EXPORT_KINDS),
   planId: z.uuid().optional(),
+  paymentId: z.uuid().optional(),
 })
 export const listExportSchema = z.object({
   kind: z.enum(LIST_EXPORT_KINDS),

@@ -12,6 +12,7 @@ import { addDays, STATUS_LABELS } from "@/lib/calendar"
 import {
   FINDING_LABELS,
   formatMoney,
+  itemNet,
   ITEM_STATUS_LABELS,
   itemLocation,
   PLAN_STATUS_LABELS,
@@ -164,7 +165,7 @@ export function PatientPrint() {
   )
 }
 
-function Info({ label, children }: { label: string; children: React.ReactNode }) {
+export function Info({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
       <dt className="text-[11px] text-muted-foreground">{label}</dt>
@@ -173,7 +174,7 @@ function Info({ label, children }: { label: string; children: React.ReactNode })
   )
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+export function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="grid gap-3 break-inside-avoid-page">
       <h2 className="border-b pb-1 text-sm font-semibold">{title}</h2>
@@ -182,7 +183,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   )
 }
 
-function Table({
+export function Table({
   head,
   rows,
   foot,
@@ -253,12 +254,13 @@ function Chart({ findings, items }: { findings: Finding[]; items: PlanItem[] }) 
   )
 }
 
-const sum = (items: PlanItem[]) => items.reduce((s, i) => s + i.price, 0)
+const sum = (items: PlanItem[]) => items.reduce((s, i) => s + itemNet(i), 0)
 
 function PlanDoc({ plan, findings }: { plan: TreatmentPlan; findings: Finding[] }) {
   const items = plan.items.filter((i) => i.status !== "cancelled")
   const done = items.filter((i) => i.status === "done")
   const total = sum(items)
+  const discount = items.reduce((s, i) => s + i.discount, 0)
   return (
     <>
       <Section title="Diş şeması">
@@ -272,9 +274,10 @@ function PlanDoc({ plan, findings }: { plan: TreatmentPlan; findings: Finding[] 
             itemLocation(i),
             i.name,
             ITEM_STATUS_LABELS[i.status],
-            formatMoney(i.price),
+            formatMoney(itemNet(i)),
           ])}
           foot={[
+            ...(discount ? [["", "", "İndirim", `−${formatMoney(discount)}`]] : []),
             ["", "", "Toplam", formatMoney(total)],
             ...(done.length
               ? [
@@ -319,7 +322,7 @@ function HistoryTable({ plans }: { plans: TreatmentPlan[] }) {
         itemLocation(i),
         i.name,
         i.doneByName ?? "—",
-        formatMoney(i.price),
+        formatMoney(itemNet(i)),
       ])}
       foot={[["", "", "", "Toplam", formatMoney(sum(done))]]}
     />
@@ -413,7 +416,7 @@ function FileDoc({
                   i.status === "done" && i.doneAt
                     ? `Yapıldı ${formatDate(i.doneAt)}`
                     : ITEM_STATUS_LABELS[i.status],
-                  formatMoney(i.price),
+                  formatMoney(itemNet(i)),
                 ])}
               />
             </div>

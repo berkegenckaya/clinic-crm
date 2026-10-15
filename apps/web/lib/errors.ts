@@ -37,7 +37,13 @@ const MESSAGES: Record<string, string> = {
     "Bu plan kilitli: reddedilen planlar düzenlenemez, onaylı plandan kalem silinemez (iptal edin).",
   PLAN_NOT_APPROVED: "Tedaviyi yapıldı olarak işaretlemek için önce planı onaylayın.",
   PLAN_HAS_DONE_ITEMS: "Planda yapılmış tedavi var; önce onları geri alın.",
-  ITEM_NOT_PLANNED: "Yalnız planlanan tedavilerin fiyatı değiştirilebilir.",
+  ITEM_NOT_PLANNED: "Yalnız planlanan tedavilerin fiyatı ve indirimi değiştirilebilir.",
+  DISCOUNT_TOO_HIGH: "İndirim, tedavi fiyatından büyük olamaz.",
+  NOTHING_TO_DISCOUNT: "Planda fiyatı olan, yapılmamış tedavi yok.",
+  INVALID_PLAN: "Seçilen plan bu hastaya ait değil.",
+  FUTURE_DATE: "İleri tarihli tahsilat girilemez.",
+  PAYMENT_CANCELLED: "Bu hareket zaten iptal edilmiş.",
+  SCHEDULE_EXISTS: "Hastanın zaten bir taksit planı var; önce onu kaldırın.",
   HTTP_429: "Çok fazla deneme yaptınız. Biraz bekleyip tekrar deneyin.",
 }
 

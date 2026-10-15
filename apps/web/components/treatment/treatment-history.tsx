@@ -2,7 +2,7 @@
 
 import { History } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { formatMoney, itemLocation, type TreatmentPlan } from "@/lib/clinical"
+import { formatMoney, itemLocation, itemNet, type TreatmentPlan } from "@/lib/clinical"
 import { formatDate } from "@/lib/format"
 
 /**
@@ -51,7 +51,7 @@ export function TreatmentHistory({ plans, teeth }: { plans: TreatmentPlan[]; tee
                         <span className="min-w-12 font-medium tabular-nums">{itemLocation(i)}</span>
                         <span className="flex-1">{i.name}</span>
                         <span className="text-xs text-muted-foreground tabular-nums">
-                          {formatMoney(i.price)}
+                          {formatMoney(itemNet(i))}
                         </span>
                       </div>
                       <div className="pl-14 text-xs text-muted-foreground">

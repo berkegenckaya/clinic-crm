@@ -135,9 +135,17 @@ export const addPlanItemsSchema = z
 export const updatePlanItemSchema = z.object({
   status: z.enum(TREATMENT_ITEM_STATUSES).optional(),
   price: price.optional(),
+  /** Kuruş off the price (K-024); at most the price. */
+  discount: price.optional(),
   surfaces: surfaces.optional(),
   notes: z.string().max(1000).nullable().optional(),
 })
+
+/** Spreads a discount over the plan's planned lines in proportion to their price (K-024). */
+export const planDiscountSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("percent"), value: z.number().min(0).max(100) }),
+  z.object({ type: z.literal("amount"), value: price }),
+])
 
 /** Clinic-wide treatment list (Tedaviler page). `from`/`to` filter on done date when status=done, else on creation. */
 export const listPlanItemsSchema = z.object({
@@ -159,6 +167,7 @@ export type TreatmentPlanInput = z.infer<typeof treatmentPlanSchema>
 export type UpdateTreatmentPlanInput = z.infer<typeof updateTreatmentPlanSchema>
 export type AddPlanItemsInput = z.infer<typeof addPlanItemsSchema>
 export type UpdatePlanItemInput = z.infer<typeof updatePlanItemSchema>
+export type PlanDiscountInput = z.infer<typeof planDiscountSchema>
 
 // --- default catalogue (K-020) ----------------------------------------------
 /**

@@ -174,6 +174,8 @@ export const treatmentPlanItems = app.table(
     jaw: text("jaw"),
     /** Kuruş. */
     price: bigint("price", { mode: "number" }).notNull().default(0),
+    /** Kuruş taken off the price (K-024); the patient owes price − discount. */
+    discount: bigint("discount", { mode: "number" }).notNull().default(0),
     currency: text("currency").notNull().default("TRY"),
     status: text("status").$type<TreatmentItemStatus>().notNull().default("planned"),
     doneAt: tstz("done_at"),
@@ -218,6 +220,10 @@ export const treatmentPlanItems = app.table(
       sql`${t.jaw} is null or ${t.jaw} in ('upper', 'lower')`,
     ),
     check("treatment_plan_items_price_check", sql`${t.price} >= 0`),
+    check(
+      "treatment_plan_items_discount_check",
+      sql`${t.discount} >= 0 and ${t.discount} <= ${t.price}`,
+    ),
     check(
       "treatment_plan_items_status_check",
       sql`${t.status} in ('planned', 'done', 'cancelled')`,

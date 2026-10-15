@@ -4,6 +4,7 @@ import type {
   AddPlanItemsInput,
   FindingInput,
   ListPlanItemsInput,
+  PlanDiscountInput,
   TreatmentPlanInput,
   UpdateFindingInput,
   UpdatePlanItemInput,
@@ -46,6 +47,7 @@ const itemColumns = {
   surfaces: treatmentPlanItems.surfaces,
   jaw: treatmentPlanItems.jaw,
   price: treatmentPlanItems.price,
+  discount: treatmentPlanItems.discount,
   currency: treatmentPlanItems.currency,
   status: treatmentPlanItems.status,
   doneAt: treatmentPlanItems.doneAt,
@@ -383,6 +385,8 @@ export class ClinicalService {
         .select({
           status: treatmentPlanItems.status,
           planId: treatmentPlanItems.planId,
+          price: treatmentPlanItems.price,
+          discount: treatmentPlanItems.discount,
           appliedFindingId: treatmentPlanItems.appliedFindingId,
         })
         .from(treatmentPlanItems)
@@ -391,9 +395,18 @@ export class ClinicalService {
       const plan = await this.plan(tx, item.planId)
       if (plan.status === "rejected") throw conflict("PLAN_LOCKED")
       if (input.status === "done" && plan.status !== "approved") throw conflict("PLAN_NOT_APPROVED")
-      // A performed treatment's price is what F2 bills; change it only while planned.
-      if (input.price !== undefined && (input.status ?? item.status) !== "planned")
+      // A performed treatment's price is what the patient owes (K-024); change it only while planned.
+      if (
+        (input.price !== undefined || input.discount !== undefined) &&
+        (input.status ?? item.status) !== "planned"
+      )
         throw conflict("ITEM_NOT_PLANNED")
+      // A lower price caps the discount; an explicit discount must fit the price.
+      const price = input.price ?? item.price
+      if (input.discount !== undefined && input.discount > price)
+        throw badRequest("DISCOUNT_TOO_HIGH")
+      const discount =
+        input.discount ?? (input.price !== undefined ? Math.min(item.discount, price) : undefined)
 
       const statusChanged = input.status !== undefined && input.status !== item.status
       const done = input.status === "done"
@@ -402,6 +415,7 @@ export class ClinicalService {
         .set({
           status: input.status,
           price: input.price,
+          discount,
           surfaces: input.surfaces,
           notes: input.notes === undefined ? undefined : input.notes || null,
           doneAt: statusChanged ? (done ? new Date() : null) : undefined,
@@ -421,6 +435,48 @@ export class ClinicalService {
         meta: { fields: Object.keys(input), status: input.status ?? null },
       })
       return updated!
+    })
+  }
+
+  /**
+   * Spreads a plan discount over its planned lines in proportion to their
+   * price (K-024). Replaces their earlier discounts; done lines keep theirs.
+   */
+  discountPlan(actor: ClinicScopedActor, id: string, input: PlanDiscountInput) {
+    return this.db.tx(actor, async (tx) => {
+      const plan = await this.plan(tx, id)
+      if (plan.status === "rejected") throw conflict("PLAN_LOCKED")
+      const items = await tx
+        .select({ id: treatmentPlanItems.id, price: treatmentPlanItems.price })
+        .from(treatmentPlanItems)
+        .where(and(eq(treatmentPlanItems.planId, id), eq(treatmentPlanItems.status, "planned")))
+        .orderBy(desc(treatmentPlanItems.price), asc(treatmentPlanItems.id))
+      const total = items.reduce((s, i) => s + i.price, 0)
+      if (!items.length || !total) throw conflict("NOTHING_TO_DISCOUNT")
+      const wanted =
+        input.type === "percent" ? Math.round((total * input.value) / 100) : input.value
+      if (wanted > total) throw badRequest("DISCOUNT_TOO_HIGH")
+      // Largest remainder: shares add up exactly to the wanted amount.
+      const shares = items.map((i) => Math.floor((wanted * i.price) / total))
+      let rest = wanted - shares.reduce((s, x) => s + x, 0)
+      for (let k = 0; rest > 0; k = (k + 1) % items.length)
+        if (shares[k]! < items[k]!.price) {
+          shares[k]!++
+          rest--
+        }
+      for (const [k, item] of items.entries())
+        await tx
+          .update(treatmentPlanItems)
+          .set({ discount: shares[k]! })
+          .where(eq(treatmentPlanItems.id, item.id))
+      await this.audit.record(tx, actor, {
+        action: "treatment_plan.discount",
+        entityType: "treatment_plan",
+        entityId: id,
+        patientId: plan.patientId,
+        meta: { type: input.type, count: items.length },
+      })
+      return this.planView(tx, id)
     })
   }
 

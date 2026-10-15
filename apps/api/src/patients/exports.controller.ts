@@ -4,6 +4,7 @@ import {
   hasPermission,
   LIST_EXPORT_PERMISSION,
   listExportSchema,
+  PATIENT_EXPORT_PERMISSION,
   patientExportSchema,
   type ListExportInput,
   type PatientExportInput,
@@ -30,7 +31,7 @@ export class ExportsController {
     private readonly audit: AuditService,
   ) {}
 
-  @RequirePermission("clinical.read")
+  @RequirePermission("patients.read")
   @HttpCode(204)
   @Post("patients/:id/exports")
   patient(
@@ -38,6 +39,8 @@ export class ExportsController {
     @Param("id", new ParseUUIDPipe()) id: string,
     @ZodBody(patientExportSchema) body: PatientExportInput,
   ) {
+    if (!hasPermission(actor.role, PATIENT_EXPORT_PERMISSION[body.kind]))
+      throw forbidden("PERMISSION_DENIED")
     return this.db.tx(actor, async (tx) => {
       const [p] = await tx
         .select({ id: patients.id })
@@ -49,7 +52,11 @@ export class ExportsController {
         entityType: "patient",
         entityId: id,
         patientId: id,
-        meta: { kind: body.kind, ...(body.planId ? { planId: body.planId } : {}) },
+        meta: {
+          kind: body.kind,
+          ...(body.planId ? { planId: body.planId } : {}),
+          ...(body.paymentId ? { paymentId: body.paymentId } : {}),
+        },
       })
     })
   }

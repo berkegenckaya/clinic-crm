@@ -17,6 +17,7 @@ import {
   findingSchema,
   listCatalogSchema,
   listPlanItemsSchema,
+  planDiscountSchema,
   treatmentPlanSchema,
   updateCatalogItemSchema,
   updateFindingSchema,
@@ -27,6 +28,7 @@ import {
   type FindingInput,
   type ListCatalogInput,
   type ListPlanItemsInput,
+  type PlanDiscountInput,
   type TreatmentPlanInput,
   type UpdateCatalogItemInput,
   type UpdateFindingInput,
@@ -171,6 +173,16 @@ export class ClinicalController {
     @ZodBody(addPlanItemsSchema) body: AddPlanItemsInput,
   ) {
     return this.clinical.addItems(actor, id, body)
+  }
+
+  @RequirePermission("clinical.write")
+  @Post("treatment-plans/:id/discount")
+  discountPlan(
+    @CurrentActor() actor: ClinicScopedActor,
+    @Param("id", uuid) id: string,
+    @ZodBody(planDiscountSchema) body: PlanDiscountInput,
+  ) {
+    return this.clinical.discountPlan(actor, id, body)
   }
 
   @RequirePermission("clinical.read")

@@ -13,6 +13,10 @@ import { CatalogService } from "./clinical/catalog.service.js"
 import { ClinicalService } from "./clinical/clinical.service.js"
 import { AuditService } from "./audit/audit.service.js"
 import { ENV, type Env } from "./config/env.js"
+import { FinanceController } from "./finance/finance.controller.js"
+import { FinanceService } from "./finance/finance.service.js"
+import { NotificationsController } from "./notifications/notifications.controller.js"
+import { NotificationsService } from "./notifications/notifications.service.js"
 import { DbService } from "./db/db.service.js"
 import { HealthController } from "./health/health.controller.js"
 import { AuthController } from "./identity/auth.controller.js"
@@ -89,6 +93,20 @@ class AppointmentsModule {}
 })
 class ClinicalModule {}
 
+@Module({
+  controllers: [FinanceController],
+  providers: [FinanceService],
+  exports: [FinanceService],
+})
+class FinanceModule {}
+
+@Module({
+  imports: [FinanceModule],
+  controllers: [NotificationsController],
+  providers: [NotificationsService],
+})
+class NotificationsModule {}
+
 @Module({ controllers: [HealthController] })
 class HealthModule {}
 
@@ -107,6 +125,8 @@ export class AppModule {
         PatientsModule,
         AppointmentsModule,
         ClinicalModule,
+        FinanceModule,
+        NotificationsModule,
         PlatformModule,
         HealthModule,
       ],
