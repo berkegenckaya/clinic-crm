@@ -196,7 +196,7 @@ export function AppointmentOverview({
       <span className="text-xs text-muted-foreground">{label}</span>
       {a ? (
         <Link
-          href={`/appointments?date=${toDateParam(new Date(a.startsAt))}`}
+          href={`/appointments?view=day&date=${toDateParam(new Date(a.startsAt))}`}
           className="hover:underline"
         >
           <span className="first-letter:uppercase">{formatDayTitle(new Date(a.startsAt))}</span>{" "}

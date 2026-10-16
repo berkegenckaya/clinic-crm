@@ -55,7 +55,7 @@ export function PatientAppointments({ patientId }: { patientId: string }) {
         return (
           <li key={a.id}>
             <Link
-              href={`/appointments?date=${toDateParam(d)}`}
+              href={`/appointments?view=day&date=${toDateParam(d)}`}
               className={cn(
                 "-mx-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md px-2 py-2.5 text-sm transition hover:bg-accent/50",
                 Date.parse(a.endsAt) < now && "text-muted-foreground",

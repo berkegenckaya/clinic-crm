@@ -1,7 +1,15 @@
 "use client"
 
 import { useQuery } from "@tanstack/react-query"
-import { Armchair, CalendarPlus, ChevronLeft, ChevronRight, Download } from "lucide-react"
+import {
+  Armchair,
+  CalendarDays,
+  CalendarPlus,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  List,
+} from "lucide-react"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { useEffect, useRef, useState } from "react"
@@ -58,6 +66,7 @@ import { errorMessage } from "@/lib/errors"
 import { formatPhone } from "@/lib/format"
 import type { Appointment, Branch, Clinic, Member, Unit } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { AppointmentList } from "./appointment-list"
 import { AppointmentSheet } from "./appointment-sheet"
 
 const ROW_PX = 28
@@ -65,6 +74,7 @@ const ALL = "all"
 const TREATING = new Set(["owner", "admin", "doctor"])
 
 type View = "day" | "week"
+type Mode = "calendar" | "list"
 type Column = {
   key: string
   title: string
@@ -89,7 +99,9 @@ export function Calendar() {
   const params = useSearchParams()
   const canWrite = useCan("appointments.write")
 
-  const view: View = params.get("view") === "week" ? "week" : "day"
+  // Week is the default view; the list shows the same range as a table.
+  const view: View = params.get("view") === "day" ? "day" : "week"
+  const mode: Mode = params.get("mode") === "list" ? "list" : "calendar"
   const date = fromDateParam(params.get("date"))
   const doctorFilter = params.get("doctor") ?? ALL
 
@@ -303,8 +315,22 @@ export function Calendar() {
           <ToggleGroup
             type="single"
             variant="outline"
+            value={mode}
+            aria-label="Görünüm"
+            onValueChange={(v) => v && setParams({ mode: v === "calendar" ? null : v })}
+          >
+            <ToggleGroupItem value="calendar" aria-label="Takvim" title="Takvim">
+              <CalendarDays />
+            </ToggleGroupItem>
+            <ToggleGroupItem value="list" aria-label="Liste" title="Liste">
+              <List />
+            </ToggleGroupItem>
+          </ToggleGroup>
+          <ToggleGroup
+            type="single"
+            variant="outline"
             value={view}
-            onValueChange={(v) => v && setParams({ view: v === "day" ? null : v })}
+            onValueChange={(v) => v && setParams({ view: v === "week" ? null : v })}
           >
             <ToggleGroupItem value="day">Gün</ToggleGroupItem>
             <ToggleGroupItem value="week">Hafta</ToggleGroupItem>
@@ -403,6 +429,15 @@ export function Calendar() {
 
       {loading ? (
         <Skeleton className="h-[60svh]" />
+      ) : mode === "list" ? (
+        <AppointmentList
+          days={days}
+          appointments={visible}
+          units={units.data ?? []}
+          loading={appointments.isPending}
+          selectedId={selectedId}
+          onSelect={setSelectedId}
+        />
       ) : !branchUnits.length ? (
         <Empty className="border">
           <EmptyHeader>
@@ -446,7 +481,7 @@ export function Calendar() {
                     <button
                       type="button"
                       className="grid leading-tight hover:underline"
-                      onClick={() => setParams({ view: null, date: c.key })}
+                      onClick={() => setParams({ view: "day", date: c.key })}
                     >
                       <span className="text-xs text-muted-foreground uppercase">{c.title}</span>
                       <span className={cn("text-base font-semibold", c.today && "text-primary")}>

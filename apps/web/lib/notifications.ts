@@ -64,13 +64,13 @@ export function describe(n: AppNotification): { title: string; detail: string; h
       return {
         title: `Bugün ${d.count} randevu`,
         detail: `İlki ${new Date(String(d.first)).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })}`,
-        href: `/appointments?date=${d.date}`,
+        href: `/appointments?view=day&date=${d.date}`,
       }
     case "appointments_tomorrow":
       return {
         title: `Yarın ${d.count} randevu`,
         detail: "Hastaları hatırlatmak için listeye göz atın",
-        href: `/appointments?date=${d.date}`,
+        href: `/appointments?view=day&date=${d.date}`,
       }
     case "appointment_no_show":
       return {
