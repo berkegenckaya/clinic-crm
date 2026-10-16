@@ -1,9 +1,12 @@
 "use client"
 
-import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useQueryClient } from "@tanstack/react-query"
 import {
   AlertCircle,
   ArrowRight,
+  Bell,
+  BookOpen,
+  Building2,
   CalendarCheck,
   CalendarClock,
   CalendarDays,
@@ -12,11 +15,16 @@ import {
   CircleDashed,
   ClipboardList,
   CreditCard,
+  HeartPulse,
   Hourglass,
+  ExternalLink,
   Mail,
   Phone,
   PieChart,
+  Printer,
+  Receipt,
   Search,
+  Stethoscope,
   UserRound,
   UserX,
   Wallet,
@@ -24,13 +32,17 @@ import {
 } from "lucide-react"
 import { useEffect, useState } from "react"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import type { LucideIcon } from "lucide-react"
 import type {
   AssistantAccount,
+  AssistantAnamnesis,
   AssistantAppointments,
-  AssistantCreateAppointmentInput,
+  AssistantCatalog,
+  AssistantChart,
   AssistantFreeSlots,
-  AssistantRecordPaymentInput,
+  AssistantNotifications,
+  AssistantPayments,
   AssistantDebtors,
   AssistantFinanceSummary,
   AssistantInstallments,
@@ -40,21 +52,20 @@ import type {
   AssistantWaitingTreatments,
 } from "@clinic/contracts"
 import { ListPager, usePages } from "@/components/list-pager"
-import { receiptUrl } from "@/components/finance/payment-dialogs"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Spinner } from "@/components/ui/spinner"
 import { useCan } from "@/hooks/use-me"
 import { api } from "@/lib/api"
-import { assistantError, type AssistantPart } from "@/lib/assistant"
-import type { Member, Patient, Unit } from "@/lib/types"
+import type { AssistantPart } from "@/lib/assistant"
 import { toast } from "sonner"
 import { errorMessage } from "@/lib/errors"
+import { ALLERGY_LABELS, CONDITION_LABELS, HABIT_LABELS, type AnamnesisFlag } from "@/lib/anamnesis"
+import { ActionPlanPart } from "./action-plan"
 import { PatientButtons, RowActions, useChatActions } from "./chat-actions"
 import { STATUS_LABELS, timeOf } from "@/lib/calendar"
-import { formatMoney, ITEM_STATUS_LABELS, PLAN_STATUS_LABELS } from "@/lib/clinical"
+import { FINDING_LABELS, formatMoney, ITEM_STATUS_LABELS, PLAN_STATUS_LABELS } from "@/lib/clinical"
 import {
   daysSince,
   INSTALLMENT_LABELS,
@@ -81,8 +92,14 @@ const TOOL_META: Record<string, { icon: LucideIcon; loading: string }> = {
   financeSummary: { icon: PieChart, loading: "Finans özeti hazırlanıyor" },
   waitingTreatments: { icon: ClipboardList, loading: "Bekleyen tedaviler getiriliyor" },
   findFreeSlots: { icon: CalendarClock, loading: "Boş saatler aranıyor" },
-  createAppointment: { icon: CalendarCheck, loading: "Randevu hazırlanıyor" },
-  recordPayment: { icon: Wallet, loading: "Tahsilat hazırlanıyor" },
+  patientAnamnesis: { icon: HeartPulse, loading: "Anamnez getiriliyor" },
+  patientChart: { icon: Stethoscope, loading: "Diş şeması getiriliyor" },
+  listPayments: { icon: Receipt, loading: "Tahsilatlar getiriliyor" },
+  listNotifications: { icon: Bell, loading: "Bildirimler getiriliyor" },
+  clinicResources: { icon: Building2, loading: "Klinik bilgileri getiriliyor" },
+  searchCatalog: { icon: BookOpen, loading: "Katalogda aranıyor" },
+  openPage: { icon: ExternalLink, loading: "Sayfa açılıyor" },
+  runActions: { icon: CalendarCheck, loading: "İşlemler hazırlanıyor" },
 }
 
 /** Renders one tool call of an assistant message: loading, error or its result card. */
@@ -91,8 +108,7 @@ export function ToolPart({ part }: { part: AssistantPart }) {
   const name = part.type.slice(5)
   const meta = TOOL_META[name]
   if (!meta) return null
-  if (part.type === "tool-createAppointment" || part.type === "tool-recordPayment")
-    return <WritePart part={part} />
+  if (part.type === "tool-runActions") return <ActionPlanPart part={part} />
 
   if (part.state === "output-error")
     return (
@@ -131,6 +147,18 @@ export function ToolPart({ part }: { part: AssistantPart }) {
       return <WaitingCard data={part.output} />
     case "tool-findFreeSlots":
       return <FreeSlotsCard data={part.output} />
+    case "tool-patientAnamnesis":
+      return <AnamnesisCard data={part.output} />
+    case "tool-patientChart":
+      return <ChartCard data={part.output} />
+    case "tool-listPayments":
+      return <PaymentsCard data={part.output} />
+    case "tool-listNotifications":
+      return <NotificationsCard data={part.output} />
+    case "tool-searchCatalog":
+      return <CatalogCard data={part.output} />
+    case "tool-openPage":
+      return <OpenPageCard id={part.toolCallId} data={part.output} />
     default:
       return null
   }
@@ -277,7 +305,7 @@ function AppointmentsCard({ data }: { data: AssistantAppointments }) {
       href={
         data.patient
           ? `/patients/${data.patient.id}?tab=appointments`
-          : `/appointments?date=${data.from}${oneDay ? "" : "&view=week"}`
+          : `/appointments?date=${data.from}${oneDay ? "&view=day" : ""}`
       }
       linkLabel={data.patient ? "Hasta kartı" : "Takvimde aç"}
     >
@@ -612,7 +640,7 @@ function FreeSlotsCard({ data }: { data: AssistantFreeSlots }) {
     <Frame
       icon={CalendarClock}
       title={title}
-      href={`/appointments?date=${data.date}`}
+      href={`/appointments?view=day&date=${data.date}`}
       linkLabel="Takvimde aç"
     >
       {data.units.length ? (
@@ -664,179 +692,218 @@ function FreeSlotsCard({ data }: { data: AssistantFreeSlots }) {
   )
 }
 
-type WriteToolPart = Extract<
-  AssistantPart,
-  { type: "tool-createAppointment" } | { type: "tool-recordPayment" }
->
-
-const longDayFmt = new Intl.DateTimeFormat("tr-TR", {
-  day: "numeric",
-  month: "long",
-  weekday: "long",
-})
-
-/**
- * A write tool call: confirmation card while it waits for the member, then
- * the result. Nothing is saved until "Onayla" (K-026).
- */
-function WritePart({ part }: { part: WriteToolPart }) {
-  const { respond, busy } = useChatActions()
-  const queryClient = useQueryClient()
-  const isAppointment = part.type === "tool-createAppointment"
-  const done = part.state === "output-available"
-
-  useEffect(() => {
-    if (!done) return
-    void queryClient.invalidateQueries({ queryKey: [isAppointment ? "appointments" : "finance"] })
-  }, [done, isAppointment, queryClient])
-
-  if (part.state === "input-streaming" || !part.input)
-    return (
-      <div className="grid gap-2 rounded-lg border p-3">
-        <p className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Spinner /> {isAppointment ? "Randevu hazırlanıyor" : "Tahsilat hazırlanıyor"}…
-        </p>
-      </div>
-    )
-
-  if (part.state === "output-denied")
-    return (
-      <p className="flex items-center gap-2 text-sm text-muted-foreground">
-        <XCircle className="size-4" /> {isAppointment ? "Randevu" : "Tahsilat"} kaydedilmedi
-        (vazgeçildi).
-      </p>
-    )
-
-  if (part.state === "output-error")
-    return (
-      <p className="flex items-center gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-        <AlertCircle className="size-4 shrink-0" /> {assistantError(new Error(part.errorText))}
-      </p>
-    )
-
-  if (part.type === "tool-createAppointment" && part.state === "output-available") {
-    const o = part.output
-    return (
-      <Frame
-        icon={CalendarCheck}
-        title={`Randevu oluşturuldu · ${patientName(o.patient)}`}
-        href={`/appointments?date=${o.startsAt.slice(0, 10)}`}
-        linkLabel="Takvimde aç"
-      >
-        <p className="text-sm">
-          {longDayFmt.format(new Date(o.startsAt))}, {timeOf(o.startsAt)}–{timeOf(o.endsAt)}
-          {o.title ? ` · ${o.title}` : ""}
-          {o.doctorName ? ` · ${o.doctorName}` : ""}
-        </p>
-      </Frame>
-    )
-  }
-
-  if (part.type === "tool-recordPayment" && part.state === "output-available") {
-    const o = part.output
-    return (
-      <Frame
-        icon={CheckCircle2}
-        title={`Tahsilat kaydedildi · ${patientName(o.patient)}`}
-        href={receiptUrl({ patientId: o.patient.id, id: o.id })}
-        linkLabel="Makbuzu yazdır"
-      >
-        <p className="text-sm">
-          {formatMoney(o.amount)} · {METHOD_LABELS[o.method]} · Makbuz #{o.receiptNo}
-        </p>
-      </Frame>
-    )
-  }
-
-  // Waiting for the member (approval-requested) or saving (approval-responded).
-  const waiting = part.state === "approval-requested"
+function AnamnesisCard({ data }: { data: AssistantAnamnesis }) {
+  const flags = (Object.keys(HABIT_LABELS) as AnamnesisFlag[]).filter((k) => data.flags[k])
+  const tags = [
+    ...data.conditions.map((c) => CONDITION_LABELS[c as keyof typeof CONDITION_LABELS] ?? c),
+    ...flags.map((k) => HABIT_LABELS[k]),
+  ]
   return (
-    <div className="grid gap-3 rounded-lg border border-primary/40 bg-primary/5 p-3">
-      <p className="flex items-center gap-2 text-sm font-medium">
-        {isAppointment ? <CalendarCheck className="size-4" /> : <Wallet className="size-4" />}
-        {isAppointment ? "Bu randevu oluşturulsun mu?" : "Bu tahsilat kaydedilsin mi?"}
-      </p>
-      {part.type === "tool-createAppointment" ? (
-        <AppointmentSummary input={part.input as AssistantCreateAppointmentInput} />
+    <Frame
+      icon={HeartPulse}
+      title={`${patientName(data.patient)} · anamnez`}
+      href={`/patients/${data.patient.id}?tab=anamnesis`}
+      linkLabel="Anamnez"
+    >
+      {!data.recordedAt ? (
+        <p className="text-sm text-muted-foreground">Anamnez henüz doldurulmamış.</p>
       ) : (
-        <PaymentSummary input={part.input as AssistantRecordPaymentInput} />
-      )}
-      {waiting && part.approval ? (
-        <div className="flex gap-2">
-          <Button size="sm" disabled={busy} onClick={() => respond(part.approval!.id, true)}>
-            <Check /> Onayla
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={busy}
-            onClick={() => respond(part.approval!.id, false)}
-          >
-            Vazgeç
-          </Button>
+        <div className="grid gap-1.5 text-sm">
+          {data.allergies.length || data.otherAllergies ? (
+            <p className="font-medium text-destructive">
+              Alerji:{" "}
+              {[
+                ...data.allergies.map((a) => ALLERGY_LABELS[a as keyof typeof ALLERGY_LABELS] ?? a),
+                data.otherAllergies,
+              ]
+                .filter(Boolean)
+                .join(", ")}
+            </p>
+          ) : (
+            <p className="text-muted-foreground">Bilinen alerji yok.</p>
+          )}
+          {tags.length ? (
+            <div className="flex flex-wrap gap-1">
+              {tags.map((t) => (
+                <Badge key={t} variant="outline">
+                  {t}
+                </Badge>
+              ))}
+            </div>
+          ) : null}
+          {data.otherConditions ? <p>Diğer: {data.otherConditions}</p> : null}
+          {data.medications ? <p>İlaçlar: {data.medications}</p> : null}
+          <p className="text-xs text-muted-foreground">
+            Son güncelleme: {formatDate(data.recordedAt)}
+          </p>
         </div>
-      ) : (
-        <p className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Spinner /> Kaydediliyor…
-        </p>
       )}
-    </div>
+    </Frame>
   )
 }
 
-function usePatientName(id: string) {
-  const q = useQuery({
-    queryKey: ["assistant-patient", id],
-    queryFn: () => api.get<Patient>(`/patients/${id}`),
-    staleTime: 5 * 60_000,
-  })
-  return q.data ? patientName(q.data) : "…"
-}
-
-function SummaryRow({ label, children }: { label: string; children: React.ReactNode }) {
+function ChartCard({ data }: { data: AssistantChart }) {
   return (
-    <div className="flex gap-3 text-sm">
-      <span className="w-16 shrink-0 text-muted-foreground">{label}</span>
-      <span className="min-w-0 flex-1 font-medium">{children}</span>
-    </div>
+    <Frame
+      icon={Stethoscope}
+      title={`${patientName(data.patient)} · diş şeması (${data.findings.length})`}
+      href={`/patients/${data.patient.id}?tab=treatment`}
+      linkLabel="Tedavi"
+    >
+      <Rows
+        items={data.findings}
+        empty="Kayıtlı bulgu yok."
+        render={(f) => (
+          <li key={f.id} className="flex items-center gap-2 py-1.5 text-sm">
+            <span className="w-8 shrink-0 font-medium tabular-nums">{f.tooth}</span>
+            <span className="min-w-0 flex-1 truncate">
+              {FINDING_LABELS[f.kind as keyof typeof FINDING_LABELS] ?? f.kind}
+              {f.surfaces.length ? (
+                <span className="text-muted-foreground"> · {f.surfaces.join("")}</span>
+              ) : null}
+            </span>
+          </li>
+        )}
+      />
+    </Frame>
   )
 }
 
-function AppointmentSummary({ input }: { input: AssistantCreateAppointmentInput }) {
-  const name = usePatientName(input.patientId)
-  const units = useQuery({ queryKey: ["units"], queryFn: () => api.get<Unit[]>("/units") })
-  const members = useQuery({ queryKey: ["members"], queryFn: () => api.get<Member[]>("/members") })
-  const [h, m] = input.time.split(":").map(Number) as [number, number]
-  const end = h * 60 + m + input.durationMinutes
-  const endTime = `${String(Math.floor(end / 60) % 24).padStart(2, "0")}:${String(end % 60).padStart(2, "0")}`
+function PaymentsCard({ data }: { data: AssistantPayments }) {
+  const total = data.payments.reduce((s, p) => s + (p.kind === "refund" ? -p.amount : p.amount), 0)
+  const range =
+    data.from === data.to ? dayLabel(data.from) : `${dayLabel(data.from)} – ${dayLabel(data.to)}`
   return (
-    <div className="grid gap-1">
-      <SummaryRow label="Hasta">{name}</SummaryRow>
-      <SummaryRow label="Zaman">
-        {longDayFmt.format(new Date(`${input.date}T12:00:00`))}, {input.time}–{endTime}
-      </SummaryRow>
-      <SummaryRow label="Ünit">
-        {units.data?.find((u) => u.id === input.unitId)?.name ?? "…"}
-      </SummaryRow>
-      {input.doctorId ? (
-        <SummaryRow label="Hekim">
-          {members.data?.find((d) => d.id === input.doctorId)?.fullName ?? "…"}
-        </SummaryRow>
-      ) : null}
-      {input.title ? <SummaryRow label="İşlem">{input.title}</SummaryRow> : null}
-    </div>
+    <Frame
+      icon={Receipt}
+      title={`Tahsilatlar · ${range} · ${formatMoney(total)}`}
+      href="/finance?tab=payments"
+      linkLabel="Tahsilatlar"
+    >
+      <Rows
+        items={data.payments}
+        empty="Bu dönemde tahsilat yok."
+        render={(p) => (
+          <li key={p.id} className="flex items-center gap-2 py-1.5 text-sm">
+            <span className="w-14 shrink-0 text-xs text-muted-foreground tabular-nums">
+              {dayLabel(p.paidAt.slice(0, 10))}
+            </span>
+            <PatientLink patient={p.patient} tab="finance" className="min-w-0 flex-1" />
+            <span className="shrink-0 text-xs text-muted-foreground">
+              {p.kind === "refund" ? "İade · " : ""}
+              {METHOD_LABELS[p.method]}
+            </span>
+            <span className="shrink-0 font-medium tabular-nums">{formatMoney(p.amount)}</span>
+          </li>
+        )}
+      />
+    </Frame>
   )
 }
 
-function PaymentSummary({ input }: { input: AssistantRecordPaymentInput }) {
-  const name = usePatientName(input.patientId)
+const NOTIFICATION_TITLES: Record<string, string> = {
+  installment_overdue: "Geciken taksit",
+  installment_due: "Vadesi yaklaşan taksit",
+  appointments_today: "Bugünkü randevular",
+  appointments_tomorrow: "Yarınki randevular",
+  appointment_no_show: "Gelmeyen hasta",
+  treatment_waiting: "Bekleyen tedavi",
+}
+
+function NotificationsCard({ data }: { data: AssistantNotifications }) {
   return (
-    <div className="grid gap-1">
-      <SummaryRow label="Hasta">{name}</SummaryRow>
-      <SummaryRow label="Tutar">{formatMoney(Math.round(input.amount * 100))}</SummaryRow>
-      <SummaryRow label="Yöntem">{METHOD_LABELS[input.method]}</SummaryRow>
-      <SummaryRow label="Tarih">Bugün</SummaryRow>
-      {input.notes ? <SummaryRow label="Not">{input.notes}</SummaryRow> : null}
-    </div>
+    <Frame
+      icon={Bell}
+      title={`Bildirimler · ${data.unread} okunmamış`}
+      href="/notifications"
+      linkLabel="Bildirimler"
+    >
+      <Rows
+        items={data.items}
+        empty="Bildirim yok."
+        render={(n) => (
+          <li key={n.key} className="flex items-center gap-2 py-1.5 text-sm">
+            <span
+              className={cn(
+                "size-2 shrink-0 rounded-full",
+                n.state === "new" ? "bg-primary" : "bg-muted-foreground/30",
+              )}
+            />
+            <span className="shrink-0">{NOTIFICATION_TITLES[n.kind] ?? n.kind}</span>
+            {n.patient ? (
+              <PatientLink patient={n.patient} className="min-w-0 text-muted-foreground" />
+            ) : null}
+            {n.state === "snoozed" ? (
+              <Badge variant="outline" className="ml-auto">
+                Ertelendi
+              </Badge>
+            ) : null}
+          </li>
+        )}
+      />
+    </Frame>
+  )
+}
+
+function CatalogCard({ data }: { data: AssistantCatalog }) {
+  return (
+    <Frame icon={BookOpen} title={`Katalog: “${data.query}” (${data.items.length})`}>
+      <Rows
+        items={data.items}
+        empty="Katalogda eşleşen tedavi yok."
+        render={(c) => (
+          <li key={c.id} className="flex items-center gap-2 py-1.5 text-sm">
+            <span className="min-w-0 flex-1 truncate">{c.name}</span>
+            <span className="shrink-0 text-xs text-muted-foreground">{c.category}</span>
+            <span className="w-24 shrink-0 text-right tabular-nums">
+              {c.price != null ? formatMoney(c.price) : "—"}
+            </span>
+          </li>
+        )}
+      />
+    </Frame>
+  )
+}
+
+const PRINT_TITLES: Record<string, string> = {
+  plan: "Tedavi planı",
+  history: "Tedavi geçmişi",
+  file: "Hasta dosyası",
+  statement: "Hesap ekstresi",
+  receipt: "Makbuz",
+}
+
+/** Pages the assistant already opened in this tab (a re-render must not navigate again). */
+const opened = new Set<string>()
+
+/** openPage: goes to the page once; print documents get a button (pop-ups need a click). */
+function OpenPageCard({
+  id,
+  data,
+}: {
+  id: string
+  data: { href: string; print: boolean; doc: string | null }
+}) {
+  const router = useRouter()
+  useEffect(() => {
+    if (data.print || opened.has(id)) return
+    opened.add(id)
+    router.push(data.href)
+  }, [id, data, router])
+  if (data.print)
+    return (
+      <Button asChild size="sm" variant="outline" className="justify-self-start">
+        <a href={data.href} target="_blank" rel="noopener">
+          <Printer /> {PRINT_TITLES[data.doc ?? ""] ?? "Belge"} yazdır
+        </a>
+      </Button>
+    )
+  return (
+    <p className="flex items-center gap-2 text-sm text-muted-foreground">
+      <ExternalLink className="size-4" />
+      <Link href={data.href} className="hover:underline">
+        Sayfa açıldı
+      </Link>
+    </p>
   )
 }

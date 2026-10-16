@@ -11,3 +11,5 @@
 | 7   | RDS'te PostgreSQL 18 mevcut mu? — ilk `terraform plan` gösterecek; yoksa 17'ye inip `uuidv7()` yerine uygulama tarafı üretim | production DB              |
 | 8   | Super Admin web paneli tasarımı (klinik paneli K-018 ile tamam)                                                              | Admin uygulaması           |
 | 9   | Randevu çakışması: şimdilik uyarı + onayla kaydet (K-019). Kesin engellemeye (EXCLUDE) geçilsin mi? Klinik bazlı ayar mı?    | Takvim kuralları (sonra)   |
+
+- **AI sohbet modeli (K-029, 2026-10-16):** lokal/test ortamında `ASSISTANT_MODEL=gpt-5.4-nano` (mini'nin ~yarı fiyatı, kıyasta 8/9). Prod'a geçmeden gerçek kullanımla yeniden değerlendirilecek: nano yeterliyse prod'da da nano, değilse kod varsayılanı `gpt-5.4-mini`. Prod env'de bu değişken açıkça yazılmalı.

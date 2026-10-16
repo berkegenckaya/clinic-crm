@@ -165,6 +165,13 @@ export class ClinicalService {
     })
   }
 
+  getPlan(actor: ClinicScopedActor, id: string) {
+    return this.db.tx(actor, async (tx) => {
+      await this.plan(tx, id)
+      return this.planView(tx, id)
+    })
+  }
+
   createPlan(actor: ClinicScopedActor, patientId: string, input: TreatmentPlanInput) {
     return this.db.tx(actor, async (tx) => {
       await this.assertPatient(tx, patientId, notFound)

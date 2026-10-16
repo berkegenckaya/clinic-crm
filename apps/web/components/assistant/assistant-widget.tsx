@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { setAssistantPage, useAssistant } from "@/lib/assistant"
+import { onAssistantOpen, openAssistant, setAssistantPage, useAssistant } from "@/lib/assistant"
 import { cn } from "@/lib/utils"
 import { AssistantChat } from "./assistant-chat"
 
@@ -20,6 +20,23 @@ export function AssistantWidget() {
   // Questions carry the open page (patient id, calendar day) as context.
   useEffect(() => setAssistantPage(pathname, new URLSearchParams(search)), [pathname, search])
 
+  // ⌘K / Ctrl+K from any page: open (or close) the assistant with the cursor
+  // in the box. On the /assistant page it focuses that page's box.
+  const onAssistantPage = pathname.startsWith("/assistant")
+  useEffect(() => {
+    if (!ready) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== "k" || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return
+      e.preventDefault()
+      if (open && !onAssistantPage) setOpen(false)
+      else openAssistant()
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [ready, open, onAssistantPage])
+
+  useEffect(() => onAssistantOpen(() => !onAssistantPage && setOpen(true)), [onAssistantPage])
+
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false)
@@ -27,7 +44,7 @@ export function AssistantWidget() {
     return () => window.removeEventListener("keydown", onKey)
   }, [open])
 
-  if (!ready || pathname.startsWith("/assistant")) return null
+  if (!ready || onAssistantPage) return null
 
   return (
     <>
@@ -63,20 +80,34 @@ export function AssistantWidget() {
           />
         </div>
       ) : null}
-      <Button
-        size="icon"
-        aria-label={open ? "Asistanı kapat" : "Asistanı aç"}
-        onClick={() => setOpen(!open)}
-        className={cn(
-          "fixed right-4 bottom-4 z-40 size-12 rounded-full shadow-lg",
-          open && "max-sm:hidden",
-        )}
-      >
-        {open ? <X className="size-5" /> : <Sparkles className="size-5" />}
-      </Button>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            size="icon"
+            aria-label={open ? "Asistanı kapat" : "Asistanı aç"}
+            aria-keyshortcuts="Meta+K Control+K"
+            onClick={() => (open ? setOpen(false) : openAssistant())}
+            className={cn(
+              "fixed right-4 bottom-4 z-40 size-12 rounded-full shadow-lg",
+              open && "max-sm:hidden",
+            )}
+          >
+            {open ? <X className="size-5" /> : <Sparkles className="size-5" />}
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side="left">
+          Asistan
+          <kbd className="ml-1.5 rounded bg-background/20 px-1 font-mono text-[10px]">
+            {shortcutLabel()}
+          </kbd>
+        </TooltipContent>
+      </Tooltip>
     </>
   )
 }
+
+/** "⌘K" on Apple devices, "Ctrl K" elsewhere (read on hover, client only). */
+const shortcutLabel = () => (/Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘K" : "Ctrl K")
 
 function HeaderButton({
   label,

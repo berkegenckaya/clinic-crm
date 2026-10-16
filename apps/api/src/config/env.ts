@@ -32,6 +32,10 @@ const envSchema = z.object({
     .optional()
     .transform((v) => v || undefined),
   ASSISTANT_MODEL: z.string().min(1).default("gpt-5.4-mini"),
+  /** Cheaper model for single-shot text (patient summary), K-029. */
+  ASSISTANT_LIGHT_MODEL: z.string().min(1).default("gpt-5.4-nano"),
+  /** Billable tokens per clinic per month (cached input counts 1/10); 0 = no limit. */
+  ASSISTANT_MONTHLY_TOKENS: z.coerce.number().int().min(0).default(10_000_000),
 })
 
 export type Env = z.infer<typeof envSchema>

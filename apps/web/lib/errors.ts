@@ -46,6 +46,8 @@ const MESSAGES: Record<string, string> = {
   SCHEDULE_EXISTS: "Hastanın zaten bir taksit planı var; önce onu kaldırın.",
   ASSISTANT_DISABLED: "AI asistan bu klinikte kapalı. Klinik ayarlarından açılabilir.",
   ASSISTANT_UNAVAILABLE: "AI asistan şu an kullanılamıyor (sunucuda model tanımlı değil).",
+  ASSISTANT_QUOTA:
+    "Bu ayın AI kullanım sınırı doldu. Asistan gelecek ay yeniden açılır; kullanım Klinik ayarlarında görünür.",
   ASSISTANT_ERROR: "Asistan cevap veremedi. Biraz sonra tekrar deneyin.",
   ASSISTANT_INVALID_MESSAGES: "Sohbet geçmişi okunamadı. Yeni bir sohbet başlatın.",
   ASSISTANT_RANGE: "Tarih aralığı çok uzun; en fazla bir aylık randevu listelenebilir.",

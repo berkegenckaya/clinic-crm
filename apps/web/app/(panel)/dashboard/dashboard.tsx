@@ -15,6 +15,7 @@ import {
 } from "lucide-react"
 import Link from "next/link"
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts"
+import { BriefingCard } from "@/components/assistant/briefing-card"
 import { RemindersCard } from "@/components/notifications/reminders-card"
 import { PageHeader } from "@/components/page-header"
 import { Badge } from "@/components/ui/badge"
@@ -44,17 +45,7 @@ import {
   formatPhone,
   initials,
 } from "@/lib/format"
-import { addDays, startOfDay, STATUS_LABELS, timeOf } from "@/lib/calendar"
-import type {
-  Appointment,
-  Branch,
-  Clinic,
-  Member,
-  Page,
-  PatientListItem,
-  PatientStats,
-  Unit,
-} from "@/lib/types"
+import type { Branch, Clinic, Member, Page, PatientListItem, PatientStats, Unit } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 const chartConfig = {
@@ -149,16 +140,6 @@ export function Dashboard() {
   })
   const units = useQuery({ queryKey: ["units"], queryFn: () => api.get<Unit[]>("/units") })
   const canAppointments = useCan("appointments.read")
-  const dayStart = startOfDay(new Date())
-  const todays = useQuery({
-    queryKey: ["appointments", "today", dayStart.toISOString()],
-    queryFn: () =>
-      api.get<Appointment[]>(
-        `/appointments?from=${encodeURIComponent(dayStart.toISOString())}&to=${encodeURIComponent(addDays(dayStart, 1).toISOString())}`,
-      ),
-    enabled: canAppointments,
-  })
-  const todaysActive = todays.data?.filter((a) => a.status !== "cancelled")
 
   const activeMembers = members.data?.filter((m) => m.isActive)
   const activeBranches = branches.data?.filter((b) => b.isActive)
@@ -207,6 +188,8 @@ export function Dashboard() {
           </>
         }
       />
+
+      {canAppointments ? <BriefingCard /> : null}
 
       <RemindersCard />
 
@@ -343,53 +326,6 @@ export function Dashboard() {
           </CardContent>
         </Card>
       </div>
-
-      {canAppointments ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>Bugünkü randevular</CardTitle>
-            <CardDescription>
-              {todaysActive ? `${formatNumber(todaysActive.length)} randevu` : "Yükleniyor…"}
-            </CardDescription>
-            <CardAction>
-              <Button variant="ghost" size="sm" asChild>
-                <Link href="/appointments">
-                  Takvim <ArrowRight />
-                </Link>
-              </Button>
-            </CardAction>
-          </CardHeader>
-          <CardContent>
-            {!todaysActive ? (
-              <Skeleton className="h-24" />
-            ) : todaysActive.length === 0 ? (
-              <p className="py-6 text-center text-sm text-muted-foreground">
-                Bugün için randevu yok.
-              </p>
-            ) : (
-              <ul className="divide-y">
-                {todaysActive.slice(0, 8).map((a) => (
-                  <li key={a.id} className="flex items-center gap-3 py-2.5 text-sm">
-                    <span className="w-24 shrink-0 font-medium tabular-nums">
-                      {timeOf(a.startsAt)}–{timeOf(a.endsAt)}
-                    </span>
-                    <Link
-                      href={`/patients/${a.patientId}`}
-                      className="flex-1 truncate hover:underline"
-                    >
-                      {a.patient.firstName} {a.patient.lastName}
-                      {a.title ? <span className="text-muted-foreground"> · {a.title}</span> : null}
-                    </Link>
-                    <Badge variant={a.status === "scheduled" ? "secondary" : "outline"}>
-                      {STATUS_LABELS[a.status]}
-                    </Badge>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </CardContent>
-        </Card>
-      ) : null}
 
       {canPatients ? (
         <Card>

@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common"
-import { and, desc, eq, isNull } from "drizzle-orm"
+import { and, desc, eq, inArray, isNull } from "drizzle-orm"
 import type { AnamnesisData } from "@clinic/contracts"
 import { patientAnamnesis, patients, users } from "@clinic/db"
 import type { ClinicScopedActor } from "../common/actor.js"
@@ -37,6 +37,29 @@ export class AnamnesisService {
         patientId,
       })
       return { current: row ?? null }
+    })
+  }
+
+  /** Current version of each patient that has one, for the day's briefing (K-028). */
+  currentMany(actor: ClinicScopedActor, patientIds: string[]) {
+    return this.db.tx(actor, async (tx) => {
+      if (!patientIds.length) return new Map<string, AnamnesisData>()
+      const rows = await tx
+        .selectDistinctOn([patientAnamnesis.patientId], {
+          patientId: patientAnamnesis.patientId,
+          data: patientAnamnesis.data,
+        })
+        .from(patientAnamnesis)
+        .where(inArray(patientAnamnesis.patientId, patientIds))
+        .orderBy(patientAnamnesis.patientId, desc(patientAnamnesis.id))
+      for (const r of rows)
+        await this.audit.record(tx, actor, {
+          action: "anamnesis.view",
+          entityType: "patient",
+          entityId: r.patientId,
+          patientId: r.patientId,
+        })
+      return new Map(rows.map((r) => [r.patientId, r.data as AnamnesisData]))
     })
   }
 

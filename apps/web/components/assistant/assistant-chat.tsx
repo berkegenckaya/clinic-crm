@@ -11,8 +11,17 @@ import {
   InputGroupTextarea,
 } from "@/components/ui/input-group"
 import { useMe } from "@/hooks/use-me"
-import { assistantError, followUps, startSuggestions, type AssistantMessage } from "@/lib/assistant"
+import {
+  assistantError,
+  followUps,
+  onAssistantOpen,
+  pageMetadata,
+  startSuggestions,
+  takeAssistantDraft,
+  type AssistantMessage,
+} from "@/lib/assistant"
 import { cn } from "@/lib/utils"
+import { ChatLabels } from "./action-plan"
 import { ChatActionsProvider } from "./chat-actions"
 import { ToolPart } from "./tool-cards"
 
@@ -31,6 +40,7 @@ export function AssistantChat({
     useChat({ chat })
   const [input, setInput] = useState("")
   const bottom = useRef<HTMLDivElement>(null)
+  const box = useRef<HTMLTextAreaElement>(null)
   const permissions = useMe().data?.permissions ?? []
   const busy = status === "submitted" || status === "streaming"
 
@@ -38,11 +48,28 @@ export function AssistantChat({
     bottom.current?.scrollIntoView({ block: "end" })
   }, [messages, status])
 
+  // Opened with ⌘K or an "Asistana sor" button: put the draft in the box
+  // with the cursor at its end, ready to finish and send.
+  useEffect(() => {
+    const apply = () => {
+      const draft = takeAssistantDraft()
+      if (!draft) return
+      if (draft.text) setInput(draft.text)
+      requestAnimationFrame(() => {
+        const el = box.current
+        el?.focus()
+        el?.setSelectionRange(el.value.length, el.value.length)
+      })
+    }
+    apply()
+    return onAssistantOpen(apply)
+  }, [])
+
   const send = (text: string) => {
     const t = text.trim()
     if (!t || busy) return
     if (error) clearError()
-    void sendMessage({ text: t })
+    void sendMessage({ text: t, metadata: pageMetadata() })
     setInput("")
   }
 
@@ -65,8 +92,9 @@ export function AssistantChat({
               <div className="grid gap-1">
                 <p className="font-medium">Size nasıl yardımcı olabilirim?</p>
                 <p className="text-sm text-muted-foreground">
-                  Randevu, hasta, tedavi ve finans sorularını cevaplar; onayınızla randevu verir ve
-                  tahsilat kaydeder.
+                  Randevu, hasta, tedavi ve finans sorularını cevaplar; onayınızla hasta, randevu,
+                  tedavi, anamnez ve tahsilat kayıtlarını yapar. Birden çok işlemi tek mesajda
+                  isteyebilirsiniz.
                 </p>
               </div>
               <div className="flex flex-wrap justify-center gap-2">
@@ -86,56 +114,58 @@ export function AssistantChat({
               </div>
             </div>
           ) : (
-            <div className="grid gap-4">
-              {messages.map((m) =>
-                m.role === "user" ? (
-                  <div key={m.id} className="flex justify-end">
-                    <p className="max-w-[85%] rounded-2xl rounded-br-sm bg-primary px-3 py-2 text-sm whitespace-pre-wrap text-primary-foreground">
-                      {m.parts.map((p) => (p.type === "text" ? p.text : "")).join("")}
-                    </p>
+            <ChatLabels messages={messages}>
+              <div className="grid gap-4">
+                {messages.map((m) =>
+                  m.role === "user" ? (
+                    <div key={m.id} className="flex justify-end">
+                      <p className="max-w-[85%] rounded-2xl rounded-br-sm bg-primary px-3 py-2 text-sm whitespace-pre-wrap text-primary-foreground">
+                        {m.parts.map((p) => (p.type === "text" ? p.text : "")).join("")}
+                      </p>
+                    </div>
+                  ) : (
+                    <div key={m.id} className="grid gap-2">
+                      {m.parts.map((p, i) =>
+                        p.type === "text" ? (
+                          p.text ? (
+                            <p key={i} className="text-sm leading-relaxed whitespace-pre-wrap">
+                              {p.text}
+                            </p>
+                          ) : null
+                        ) : (
+                          <ToolPart key={i} part={p} />
+                        ),
+                      )}
+                    </div>
+                  ),
+                )}
+                {next.length ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {next.map((text) => (
+                      <Button
+                        key={text}
+                        variant="outline"
+                        size="sm"
+                        className="h-7 rounded-full font-normal"
+                        onClick={() => send(text)}
+                      >
+                        {text}
+                      </Button>
+                    ))}
                   </div>
-                ) : (
-                  <div key={m.id} className="grid gap-2">
-                    {m.parts.map((p, i) =>
-                      p.type === "text" ? (
-                        p.text ? (
-                          <p key={i} className="text-sm leading-relaxed whitespace-pre-wrap">
-                            {p.text}
-                          </p>
-                        ) : null
-                      ) : (
-                        <ToolPart key={i} part={p} />
-                      ),
-                    )}
-                  </div>
-                ),
-              )}
-              {next.length ? (
-                <div className="flex flex-wrap gap-1.5">
-                  {next.map((text) => (
-                    <Button
-                      key={text}
-                      variant="outline"
-                      size="sm"
-                      className="h-7 rounded-full font-normal"
-                      onClick={() => send(text)}
-                    >
-                      {text}
-                    </Button>
-                  ))}
-                </div>
-              ) : null}
-              {status === "submitted" ? (
-                <p className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <Sparkles className="size-4 animate-pulse" /> Düşünüyor…
-                </p>
-              ) : null}
-              {error ? (
-                <p className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-                  {assistantError(error)}
-                </p>
-              ) : null}
-            </div>
+                ) : null}
+                {status === "submitted" ? (
+                  <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <Sparkles className="size-4 animate-pulse" /> Düşünüyor…
+                  </p>
+                ) : null}
+                {error ? (
+                  <p className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                    {assistantError(error)}
+                  </p>
+                ) : null}
+              </div>
+            </ChatLabels>
           )}
           <div ref={bottom} />
         </div>
@@ -149,6 +179,7 @@ export function AssistantChat({
         >
           <InputGroup>
             <InputGroupTextarea
+              ref={box}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => {

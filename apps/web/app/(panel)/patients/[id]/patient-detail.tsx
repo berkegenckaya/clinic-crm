@@ -16,6 +16,7 @@ import { useParams, useRouter, useSearchParams } from "next/navigation"
 import { useState } from "react"
 import { toast } from "sonner"
 import { AnamnesisAlerts, PatientAnamnesis } from "@/components/anamnesis/patient-anamnesis"
+import { PatientSummaryCard } from "@/components/assistant/patient-summary"
 import { AuditList } from "@/components/audit-list"
 import { AccountOverview, BalanceBadge, PatientAccount } from "@/components/finance/patient-account"
 import { PatientAppointments } from "@/components/patient-appointments"
@@ -253,6 +254,7 @@ export function PatientDetail() {
         </div>
         <TabsContent value="info" className="mt-4 grid items-start gap-4 lg:grid-cols-3">
           <div className="grid gap-4 lg:col-span-2">
+            <PatientSummaryCard patientId={p.id} />
             <Card>
               <CardHeader>
                 <CardTitle>Kişisel bilgiler</CardTitle>

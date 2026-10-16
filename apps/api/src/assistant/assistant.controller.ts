@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Res } from "@nestjs/common"
+import { Controller, Get, Param, ParseUUIDPipe, Post, Res } from "@nestjs/common"
 import { ApiTags } from "@nestjs/swagger"
 import { Throttle } from "@nestjs/throttler"
 import { pipeUIMessageStreamToResponse } from "ai"
@@ -22,6 +22,24 @@ export class AssistantController {
   @Get("status")
   status(@CurrentActor() actor: ClinicScopedActor) {
     return this.assistant.status(actor)
+  }
+
+  /** Dashboard briefing: today's patients with warnings, debt and waiting treatments. */
+  @RequirePermission("appointments.read")
+  @Get("briefing")
+  briefing(@CurrentActor() actor: ClinicScopedActor) {
+    return this.assistant.briefing(actor)
+  }
+
+  /** AI-written summary of one patient (one model call, on request). */
+  @RequirePermission("patients.read")
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @Post("patients/:patientId/summary")
+  patientSummary(
+    @CurrentActor() actor: ClinicScopedActor,
+    @Param("patientId", new ParseUUIDPipe()) patientId: string,
+  ) {
+    return this.assistant.patientSummary(actor, patientId)
   }
 
   /** Streams the answer in the AI SDK UI message stream format (SSE). */

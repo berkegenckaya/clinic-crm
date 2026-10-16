@@ -1,6 +1,6 @@
 # Durum
 
-_Son güncelleme: 2026-10-15_
+_Son güncelleme: 2026-10-16_
 
 ## Nerede kaldık
 
@@ -75,7 +75,7 @@ Hazır olanlar:
 - Web: `components/assistant/*` (widget, sohbet, kartlar), `/assistant` sayfası, kenar çubuğunda "AI asistan", Klinik ayarları → Genel'de aç/kapa.
 - 69 entegrasyon testi (4 yeni: kapalı/açık, PII'nin modele gitmemesi, rol bazlı araçlar, bozuk geçmiş) + birim testleri; headless tarayıcıda doğrulandı (sahte anahtarla: ayar, widget, hata gösterimi, tam ekran sayfa aynı sohbet, 390px). Gerçek model cevapları kullanıcının `OPENAI_API_KEY`'iyle test edilecek.
 - KVKK: OpenAI alt işleyen olarak sözleşme/aydınlatmaya eklenmeli (`docs/KVKK.md`).
-- Devamı (aynı gün): sayfa bağlamı, kart satır işlemleri (ara/WhatsApp/tahsilat/randevu, geldi/gelmedi), onaylı randevu + tahsilat (imzalı onay), boş saat arama, sonraki soru önerileri. 71 entegrasyon testi; gerçek modelle uçtan uca doğrulandı. Commit edilmedi.
+- Devamı (aynı gün): sayfa bağlamı, kart satır işlemleri (ara/WhatsApp/tahsilat/randevu, geldi/gelmedi), onaylı randevu + tahsilat (imzalı onay), boş saat arama, sonraki soru önerileri. 71 entegrasyon testi; gerçek modelle uçtan uca doğrulandı. Push edildi (f5e9635).
 
 ## Sırada
 
@@ -94,16 +94,16 @@ Bekleyen F1 işleri:
 - OpenTelemetry → Grafana: Sentry tracing (OTel tabanlı) şimdilik yeterli; BACKLOG.
 - İlk gerçek deploy: AWS hesabı, alan adı, Cloudflare, GitHub repo kullanıcıdan bekleniyor (`docs/ACIK_SORULAR.md`, `docs/KURULUM.md` adım adım).
 
-## AI asistan (K-026) — tamam, kullanıcı testi bekliyor
+## AI ile günlük işlemler (K-027) — tamam, kullanıcı testi bekliyor, commit edilmedi
 
-- API `assistant` modülü (`/assistant/chat` SSE, `/assistant/status`), 8 salt okuma aracı, rol bazlı araç listesi, modele yalnız özet (`toModelOutput`), `store: false`. Ayar `settings.aiAssistant` (migration yok, jsonb). Env: `OPENAI_API_KEY`, `ASSISTANT_MODEL`.
-- Web: `components/assistant/*` (widget, sohbet, kartlar), `/assistant` sayfası, kenar çubuğunda "AI asistan", Klinik ayarları → Genel'de aç/kapa.
-- 69 entegrasyon testi (4 yeni: kapalı/açık, PII'nin modele gitmemesi, rol bazlı araçlar, bozuk geçmiş) + birim testleri; headless tarayıcıda doğrulandı (sahte anahtarla: ayar, widget, hata gösterimi, tam ekran sayfa aynı sohbet, 390px). Gerçek model cevapları kullanıcının `OPENAI_API_KEY`'iyle test edilecek.
-- KVKK: OpenAI alt işleyen olarak sözleşme/aydınlatmaya eklenmeli (`docs/KVKK.md`).
-- Devamı (aynı gün): sayfa bağlamı, kart satır işlemleri (ara/WhatsApp/tahsilat/randevu, geldi/gelmedi), onaylı randevu + tahsilat (imzalı onay), boş saat arama, sonraki soru önerileri. 71 entegrasyon testi; gerçek modelle uçtan uca doğrulandı. Commit edilmedi.
+- Tek onaylı yazma aracı `runActions`: tek mesajda birden çok işlem → tek kart, "Hepsini onayla". 19 eylem (hasta, randevu ver/taşı/durum, bulgu, plan, tedavi + yapıldı, indirim, anamnez, tahsilat/iade/iptal, taksit, gider, bildirim). `@s1` ile önceki adımın kaydı. Yeni okuma araçları + `openPage`.
+- 74 entegrasyon testi (yeni: onay/ret/imza, çok adım + referans, ilk hatada durma, sürümün onaydan sonra okunması, rol filtresi). Gerçek modelle 4 senaryo uçtan uca doğrulandı; headless tarayıcıda kart (masaüstü + 390px).
+- **K-028 (aynı gün, commit edilmedi):** ⌘K / Ctrl+K her sayfada asistanı açar; gösterge panelinde "Günün brifingi" (bugünkü hastalar + anamnez uyarısı, borç/geciken taksit, bekleyen tedavi; satırdan "Tahsilat"/"Randevu" asistanı taslakla açar); hasta kartında "AI özet" (istek üzerine, ad/anamnez modele gitmez). 76 entegrasyon testi; gerçek modelle ve headless tarayıcıda (masaüstü + 390px) doğrulandı.
+- **K-029 (aynı gün, commit edilmedi):** AI maliyeti — sayfa bağlamı mesaj metadata'sına (önbellek turlar arası tutar), `promptCacheKey`, kısa çıktı, 16 mesaj penceresi, ince şema, özet için `gpt-5.4-nano`, klinik başına aylık token sınırı (Valkey) + ayarlarda kullanım çubuğu. 7 model gerçek senaryolarla karşılaştırıldı. Kod varsayılanı gpt-5.4-mini; kullanıcı kararıyla lokal/test `.env`'de sohbet `gpt-5.4-nano` — prod öncesi yeniden değerlendirilecek (`docs/ACIK_SORULAR.md`).
+- Aynı çalışma ağacında 2026-10-16'nın önceki işi de commit bekliyor: dev auto-build (`turbo.json`, api dev script) + randevular hafta varsayılanı + Liste görünümü.
 
 ## Sıradaki adım
 
-1. Kullanıcı Finans'ı test etsin; sonra kalan "Yakında" menülerinden (Stok, İletişim, Raporlar) seçtiğiyle devam et (yukarıdaki "Sırada"); tasarımı önce konuş.
+1. Kullanıcı K-027 + K-028'i test etsin, sonra commit + push. Sıradaki AI işi: sesli komut + muayene diktesi; sonra Raporlar'ı "soru sorarak rapor" ile kurmak, İletişim ile boşluk doldurma / tahsilat hatırlatma. Finans test edildiyse sonra kalan "Yakında" menülerinden (Stok, İletişim, Raporlar) seçtiğiyle devam et (yukarıdaki "Sırada"); tasarımı önce konuş.
 2. F1 kalanları: dosya/röntgen, randevu eklentileri, içe aktarma.
 3. En son: AWS hesapları hazır olunca `docs/KURULUM.md` → bootstrap → global → staging apply → `DEPLOY_ENABLED=true` → ilk deploy (`setup: true`).

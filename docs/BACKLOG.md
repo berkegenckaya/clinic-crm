@@ -63,7 +63,11 @@ Randevu takvimi (hekim/ünit, sürükle-bırak, EXCLUDE çakışma koruması, re
 - ✅ Bildirimler (K-025): zil, `/notifications`, gösterge paneli kartı; Finans → Taksitler
 - ✅ AI asistan (K-026): sağ alt widget + `/assistant`, salt okuma araçları, kart cevaplar, klinik ayarıyla açılır
 - ✅ AI asistan: sayfa bağlamı, kart işlemleri, onaylı randevu/tahsilat, öneri çipleri
-- AI asistan sonrası: randevu iptal/taşıma aracı (onaylı), günlük özet, ⌘K, sesle soru (KVKK kararı), token/maliyet limiti klinik başına
+- ✅ AI asistanla günlük işlemler (K-027): tek onaylı `runActions` (hasta, randevu taşı/iptal/durum, bulgu, plan, tedavi, indirim, anamnez, tahsilat/iade/iptal, taksit, gider, bildirim), toplu onay kartı, yeni okuma araçları, `openPage`
+- ✅ AI maliyet (K-029): önbellek dostu istem, kullanım sayacı + aylık sınır, hafif model, model karşılaştırması
+- 💤 AI: kullanım sayacını Postgres'e taşıma (fatura/rapor için), plan bazında farklı sınır
+- ✅ AI proaktif (K-028): ⌘K, gösterge panelinde günün brifingi (uyarı/borç/bekleyen tedavi + asistana taslak), hasta kartında AI özet
+- AI sırada: sesli komut (bas-konuş → transkript → düzenle → gönder, OpenAI ucuz transcribe) + muayene diktesi (bulgu + plan → onay kartı); soru sorarak rapor (Raporlar); boşluk doldurma, tahsilat hatırlatma metni (İletişim); belgeden hasta oluşturma; klinik alışkanlıkları
 - 💤 Bildirim: anlık iletim (SSE), e-posta/SMS kanalı (F3), kullanıcı bazında tür tercihleri, kritik stok ve online randevu türleri
 - 💤 Taksit hatırlatma SMS'i (F3)
 - 💤 Diğer uzun listelere sayfalama (hastalar listesi zaten imleçli; Tedaviler gruplu liste)

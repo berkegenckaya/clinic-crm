@@ -26,8 +26,10 @@ import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useCan } from "@/hooks/use-me"
 import { api } from "@/lib/api"
+import { useAssistantStatus } from "@/lib/assistant"
 import { errorMessage } from "@/lib/errors"
-import { formatDateTime } from "@/lib/format"
+import { formatDateTime, formatNumber } from "@/lib/format"
+import { cn } from "@/lib/utils"
 import type { Clinic, SupportGrant } from "@/lib/types"
 
 function ClinicForm({ clinic, canEdit }: { clinic: Clinic; canEdit: boolean }) {
@@ -146,8 +148,9 @@ function AssistantSettings({ clinic, canEdit }: { clinic: Clinic; canEdit: boole
           <Sparkles className="size-4" /> AI asistan
         </CardTitle>
         <CardDescription>
-          Ekip, sağ alttaki asistana randevu, hasta, tedavi ve finans sorularını sorabilir; asistan
-          yalnız okuma yapar ve herkes yalnız yetkisi olan veriyi görür.
+          Ekip, sağ alttaki asistana soru sorabilir ve günlük işlemleri (hasta, randevu, tedavi,
+          anamnez, tahsilat) yaptırabilir. Her değişiklik kullanıcının onayından sonra kaydedilir;
+          herkes yalnız yetkisi olan veriyi görür ve değiştirir.
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
@@ -166,8 +169,40 @@ function AssistantSettings({ clinic, canEdit }: { clinic: Clinic; canEdit: boole
           gönderilmez; yalnız adıyla aranan hastanın adı ve dosya numarası gönderilir. Sohbet
           kaydedilmez.
         </p>
+        {on ? <AssistantUsageMeter /> : null}
       </CardContent>
     </Card>
+  )
+}
+
+/** This month's model usage against the clinic's limit (K-029). */
+function AssistantUsageMeter() {
+  const usage = useAssistantStatus().data?.usage
+  if (!usage) return null
+  const pct = usage.limit ? Math.min(100, (usage.tokens / usage.limit) * 100) : 0
+  return (
+    <div className="grid gap-2 rounded-lg border p-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
+        <span className="font-medium">Bu ayki kullanım</span>
+        <span className="text-muted-foreground tabular-nums">
+          {formatNumber(usage.tokens)}
+          {usage.limit ? ` / ${formatNumber(usage.limit)}` : ""} token ·{" "}
+          {formatNumber(usage.requests)} istek
+        </span>
+      </div>
+      {usage.limit ? (
+        <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+          <div
+            className={cn("h-full rounded-full bg-primary", pct >= 90 && "bg-destructive")}
+            style={{ width: `${pct}%` }}
+          />
+        </div>
+      ) : null}
+      <p className="text-xs text-muted-foreground">
+        Önbellekten okunan tokenlar onda biri olarak sayılır. Sınır dolunca asistan ay sonuna kadar
+        durur; brifing ve diğer sayfalar çalışmaya devam eder.
+      </p>
+    </div>
   )
 }
 

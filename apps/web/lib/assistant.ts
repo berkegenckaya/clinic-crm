@@ -10,12 +10,17 @@ import {
 } from "ai"
 import type {
   AssistantAccount,
+  AssistantActionsInput,
+  AssistantActionsResult,
+  AssistantAnamnesis,
+  AssistantCatalog,
+  AssistantChart,
   AssistantContext,
-  AssistantCreateAppointmentInput,
-  AssistantCreatedAppointment,
+  AssistantMessageMetadata,
   AssistantFreeSlots,
-  AssistantRecordedPayment,
-  AssistantRecordPaymentInput,
+  AssistantNotifications,
+  AssistantPayments,
+  AssistantResources,
   AssistantAppointments,
   AssistantDebtors,
   AssistantFinanceSummary,
@@ -48,14 +53,20 @@ type Tools = {
     input: { date: string; durationMinutes?: number; doctorId?: string }
     output: AssistantFreeSlots
   }
-  createAppointment: {
-    input: AssistantCreateAppointmentInput
-    output: AssistantCreatedAppointment
+  patientAnamnesis: { input: { patientId: string }; output: AssistantAnamnesis }
+  patientChart: { input: { patientId: string }; output: AssistantChart }
+  listPayments: { input: { from: string; to: string }; output: AssistantPayments }
+  listNotifications: { input: Record<string, never>; output: AssistantNotifications }
+  clinicResources: { input: Record<string, never>; output: AssistantResources }
+  searchCatalog: { input: { query: string }; output: AssistantCatalog }
+  openPage: {
+    input: Record<string, string | undefined>
+    output: { href: string; print: boolean; doc: string | null }
   }
-  recordPayment: { input: AssistantRecordPaymentInput; output: AssistantRecordedPayment }
+  runActions: { input: AssistantActionsInput; output: AssistantActionsResult }
 }
 
-export type AssistantMessage = UIMessage<unknown, Record<string, never>, Tools>
+export type AssistantMessage = UIMessage<AssistantMessageMetadata, Record<string, never>, Tools>
 export type AssistantPart = AssistantMessage["parts"][number]
 
 export function useAssistantStatus() {
@@ -86,14 +97,41 @@ let pageContext: AssistantContext | undefined
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
+/** Metadata stamped on a question: the page it was asked from (K-029). */
+export const pageMetadata = (): AssistantMessageMetadata =>
+  pageContext ? { context: pageContext } : undefined
+
 export function setAssistantPage(pathname: string, search: URLSearchParams) {
   const patientId = /^\/patients\/([^/]+)/.exec(pathname)?.[1]
-  const date = pathname.startsWith("/appointments") ? search.get("date") : null
+  const date =
+    pathname.startsWith("/appointments") && search.get("view") === "day" ? search.get("date") : null
   pageContext = {
     path: pathname.slice(0, 200),
     patientId: patientId && UUID.test(patientId) ? patientId : undefined,
     date: date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : undefined,
   }
+}
+
+// Requests to open the assistant (⌘K, "Asistana sor" buttons), with an
+// optional draft the member finishes and sends: nothing is sent by itself.
+let pendingDraft: { text: string } | null = null
+const openListeners = new Set<() => void>()
+
+export function openAssistant(text = "") {
+  pendingDraft = { text }
+  openListeners.forEach((l) => l())
+}
+
+export function onAssistantOpen(listener: () => void) {
+  openListeners.add(listener)
+  return () => void openListeners.delete(listener)
+}
+
+/** The draft waiting for the composer; taken once. */
+export function takeAssistantDraft() {
+  const draft = pendingDraft
+  pendingDraft = null
+  return draft
 }
 
 // One conversation per member and clinic, shared by the widget and the
@@ -109,7 +147,6 @@ function chatFor(key: string): Chat<AssistantMessage> {
         transport: new DefaultChatTransport({
           api: "/api/v1/assistant/chat",
           fetch: chatFetch,
-          body: () => (pageContext ? { context: pageContext } : {}),
         }),
         // After "Onayla" / "Vazgeç" the server runs (or skips) the tool and answers.
         sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
@@ -161,8 +198,8 @@ const PATIENT_TOOLS = new Set([
   "showPatient",
   "patientTreatments",
   "patientAccount",
-  "createAppointment",
-  "recordPayment",
+  "patientAnamnesis",
+  "patientChart",
 ])
 
 /**
@@ -196,7 +233,7 @@ export function followUps(message: AssistantMessage, permissions: Permission[]):
             (s.text === "Borcu var mı?" && used.includes("patientAccount")) ||
             (s.text === "Hangi tedaviler yapıldı?" && used.includes("patientTreatments")) ||
             (s.text === "Telefonu ne?" && used.includes("showPatient")) ||
-            (s.text === "Randevu ver" && used.includes("createAppointment"))
+            (s.text === "Randevu ver" && used.includes("runActions"))
           ),
       ) as Suggestion[])
     : used.includes("listDebtors")

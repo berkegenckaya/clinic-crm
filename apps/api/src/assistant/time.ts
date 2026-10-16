@@ -41,6 +41,10 @@ export function addDays(day: string, n: number): string {
 export const daysBetween = (from: string, to: string) =>
   Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86_400_000)
 
+/** "2026-10-16": the calendar day of an instant in the clinic's time zone. */
+export const localDay = (at: Date | string, timeZone: string) =>
+  new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date(at))
+
 /** "09:30" in the clinic's time zone. */
 export const localTime = (at: Date | string, timeZone: string) =>
   new Intl.DateTimeFormat("tr-TR", { timeZone, hour: "2-digit", minute: "2-digit" }).format(

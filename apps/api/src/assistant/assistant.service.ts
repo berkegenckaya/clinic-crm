@@ -8,15 +8,23 @@ import {
 import { createOpenAI } from "@ai-sdk/openai"
 import {
   convertToModelMessages,
+  generateText,
   isStepCount,
   streamText,
   toUIMessageStream,
   validateUIMessages,
   type LanguageModel,
+  type UIMessage,
 } from "ai"
 import { eq } from "drizzle-orm"
 import { createHmac } from "node:crypto"
-import type { AssistantContext, AssistantStatus } from "@clinic/contracts"
+import {
+  assistantMessageMetadataSchema as messageMetadataSchema,
+  type AssistantBriefing,
+  type AssistantContext,
+  type AssistantPatientSummary,
+  type AssistantStatus,
+} from "@clinic/contracts"
 import { clinics } from "@clinic/db"
 import type { ClinicScopedActor } from "../common/actor.js"
 import { badRequest, forbidden } from "../common/errors.js"
@@ -24,8 +32,17 @@ import { ENV, type Env } from "../config/env.js"
 import { DbService } from "../db/db.service.js"
 import { AuditService } from "../audit/audit.service.js"
 import { today } from "../finance/finance.service.js"
+import { AssistantInsights } from "./assistant.insights.js"
+import { AssistantUsage } from "./assistant.usage.js"
 import { APPROVAL_TOOLS, AssistantToolError, AssistantTools } from "./assistant.tools.js"
 import { longDay } from "./time.js"
+
+/** Reasoning models (GPT-5 family, o-series) take effort / verbosity; GPT-4.x would reject them. */
+const tuning = (modelId: string, effort: "low" | "none") =>
+  /^(gpt-5|o\d)/.test(modelId) ? { reasoningEffort: effort, textVerbosity: "low" as const } : {}
+
+/** Usage month ("2026-10") in the clinic's time zone. */
+const month = (timeZone: string) => today(timeZone).slice(0, 7)
 
 const PAGES: [string, string][] = [
   ["/patients/", "hasta kartı"],
@@ -37,40 +54,85 @@ const PAGES: [string, string][] = [
   ["/dashboard", "gösterge paneli"],
 ]
 
-/** What the member is looking at, without names: page, open patient's id, calendar day. */
-function pageContext(context: AssistantContext | undefined): string {
-  if (!context) return ""
+/**
+ * What the member was looking at when they sent a message, without names:
+ * page, open patient's id, calendar day. Stamped on that message (not the
+ * system prompt), so earlier turns stay byte-identical and stay cached.
+ */
+function pageNote(context: AssistantContext): string {
   const page = PAGES.find(([prefix]) => context.path.startsWith(prefix))?.[1]
-  const lines = [
-    page ? `Kullanıcının açık sayfası: ${page}.` : "",
-    context.patientId
-      ? `Açık hasta kartının patientId'si: ${context.patientId}. Kullanıcı ad vermeden "bu hasta", "hastanın", "borcu var mı" gibi sorarsa ve sohbette başka bir hasta konuşulmuyorsa bu hastayı kullan.`
-      : "",
-    context.date ? `Takvimde açık gün: ${context.date} ("bu gün", "o gün" bu tarihtir).` : "",
+  const parts = [
+    page ? `sayfa: ${page}` : "",
+    context.patientId ? `açık hasta patientId: ${context.patientId}` : "",
+    context.date ? `takvimde açık gün: ${context.date}` : "",
   ].filter(Boolean)
-  return lines.length ? `\nBağlam:\n${lines.join("\n")}\n` : ""
+  return parts.length ? `[Bağlam — ${parts.join("; ")}]` : ""
 }
 
-const instructions = (day: string, toolNames: string[], context?: AssistantContext) => `
-Sen bir diş kliniği yönetim yazılımının asistanısın. Klinik personeline kliniğin verileri hakkında kısa, Türkçe cevaplar verirsin.
+/** Messages of a long chat the model still sees (the UI keeps them all). */
+const MODEL_HISTORY = 16
 
-Bugün: ${longDay(day)} (${day}). "Yarın", "bu hafta", "geçen ay" gibi ifadeleri bu tarihe göre YYYY-AA-GG günlerine çevir. Hafta pazartesi başlar.
-${pageContext(context)}
+/**
+ * The history as the model sees it: the latest messages from a user turn on,
+ * each user message with its page note first.
+ */
+function forModel(history: UIMessage[]): UIMessage[] {
+  let from = Math.max(0, history.length - MODEL_HISTORY)
+  while (from > 0 && history[from]!.role !== "user") from--
+  return history.slice(from).map((m) => {
+    const parsed = messageMetadataSchema.safeParse(m.metadata)
+    const note = m.role === "user" && parsed.success && parsed.data?.context
+    const text = note ? pageNote(note) : ""
+    return text ? { ...m, parts: [{ type: "text" as const, text }, ...m.parts] } : m
+  })
+}
+
+// Everything before the conversation is the same for every request of a role
+// on a day (rules, date, tool schemas), so the provider serves it from its
+// prompt cache at a tenth of the price (K-029). Keep per-request data out.
+const RULES = `
+Sen bir diş kliniği yönetim yazılımının asistanısın. Klinik personeline kliniğin verileri hakkında kısa, Türkçe cevaplar verir ve onların isteğiyle kayıt işlemlerini yaparsın.
+
 Kurallar:
 - Veriyi yalnız araçlardan al; araç sonucu olmayan hiçbir bilgiyi uydurma.
 - Kullanıcı bir hastadan adıyla söz ederse önce findPatients ile ara. Birden çok eşleşme varsa hangisi olduğunu sor (liste kullanıcıya kart olarak gösteriliyor). Tek eşleşme varsa doğrudan devam et.
-- Sohbetin devamlılığı: önceki araç sonuçlarındaki patientId'leri hatırla. Kullanıcı "bu hasta", "hastamız", "onun" gibi bir hastaya geri dönerse ve önceki sonuçta tek hasta varsa o patientId'yi kullan; birden çok hasta varsa hangisi olduğunu sor (ör. "saat 10:00'daki mi?").
+- Sohbetin devamlılığı: önceki araç sonuçlarındaki id'leri hatırla. Kullanıcı "bu hasta", "hastamız", "onun" gibi bir hastaya geri dönerse ve önceki sonuçta tek hasta varsa o patientId'yi kullan; birden çok hasta varsa hangisi olduğunu sor (ör. "saat 10:00'daki mi?").
 - Telefon, e-posta gibi iletişim bilgisi sorulursa showPatient ile kişi kartını göster.
-- Araç sonuçları kullanıcıya kart/tablo olarak zaten gösteriliyor ve ad, telefon gibi ayrıntılar kartta var. Sana yalnız özet ve patientId gelir; adları sen göremezsin. "Ad görünmüyor" deme, listeyi tekrar yazma; 1-2 cümlelik bir özet ver ve gerekirse karta yönlendir. patientId'yi ve diğer id'leri asla kullanıcıya yazma.
+- Araç sonuçları kullanıcıya kart/tablo olarak zaten gösteriliyor ve ad, telefon gibi ayrıntılar kartta var. Sana yalnız özet ve id'ler gelir; adları sen göremezsin. "Ad görünmüyor" deme, listeyi tekrar yazma; 1-2 cümlelik bir özet ver ve gerekirse karta yönlendir. Hiçbir id'yi kullanıcıya yazma.
 - Düz metin yaz, Markdown kullanma.
-- Yazma işlemleri: yalnız createAppointment (randevu) ve recordPayment (tahsilat). İkisi de kullanıcıya onay kartı gösterir; kullanıcı onaylamadan hiçbir şey kaydedilmez. Çağırmadan önce eksik bilgiyi tek soruda iste:
-  - Randevu: hasta, gün, saat, süre (söylenmezse 30 dk), ünit. Saat veya ünit belli değilse ya da istenen saat doluysa findFreeSlots ile boş saatleri bul; tek uygun ünit varsa onu kullan. Hekim söylenirse findFreeSlots'taki doctors listesinden id'sini kullan.
-  - Tahsilat: hasta, tutar (TL), yöntem (nakit=cash, kart=card, havale/EFT=transfer). Yöntem söylenmezse sor.
-  - Onay kartını gösterdikten sonra "onaylarsanız kaydedeceğim" gibi kısa bir cümle yaz. Kullanıcı reddederse aynı işlemi tekrar önerme.
-  - APPOINTMENT_OVERLAP hatası: o saat dolu; findFreeSlots ile yakın boş saatler öner.
-- Randevu iptali/düzenleme, tedavi kaydı, iade gibi diğer değişiklikleri yapamazsın; ilgili sayfayı söyle.
+- Kullanıcı mesajının başındaki [Bağlam — …] notu, mesajı yazarken açık olan sayfadır (kullanıcı yazmadı). Ad vermeden "bu hasta", "hastanın", "borcu var mı" gibi sorarsa ve sohbette başka bir hasta konuşulmuyorsa nottaki patientId'yi kullan; "bu gün", "o gün" nottaki takvim günüdür.
+
+Değişiklikler (runActions):
+- Kliniğe yazan her işlem (hasta ekleme/düzenleme, randevu verme/taşıma/iptal/geldi-gelmedi, bulgu, tedavi planı, tedavi ekleme/yapıldı/iptal, indirim, anamnez, tahsilat/iade/iptal, taksit, gider, bildirim okundu/ertele) runActions ile yapılır. Kullanıcıya tek onay kartı gösterilir; onaylamadan hiçbir şey kaydedilmez.
+- Kullanıcı tek mesajda birden çok işlem isterse hepsini TEK runActions çağrısında, sırayla adım adım ver (s1, s2 …). Yeni oluşturulan kayda sonraki adımda "@s1" ile başvur (ör. yeni hasta → ona randevu).
+- Çağırmadan önce gereken id'leri okuma araçlarıyla bul: hasta → findPatients; randevu → listAppointments; plan/tedavi satırı → patientTreatments; bulgu → patientChart; tahsilat/taksit planı → patientAccount; tedavi adı → searchCatalog; ünit/hekim → findFreeSlots veya clinicResources; bildirim → listNotifications.
+- Eksik bilgiyi tek soruda iste; tahmin etme. Randevu süresi söylenmezse 30 dk. Saat veya ünit belli değilse ya da istenen saat doluysa findFreeSlots ile boş saat bul; tek uygun ünit varsa onu kullan. Tahsilatta yöntem (nakit=cash, kart=card, havale/EFT=transfer) söylenmezse sor.
+- Tutarlar TL olarak verilir (ör. 1250.5). Diş numaraları FDI (11–48, süt dişleri 51–85).
+- Tedavi eklerken önce searchCatalog ile ara ve uygun kayıt varsa MUTLAKA catalogId kullan (diş şeması etkisi katalogdan gelir); name yalnız katalogda hiç yoksa. Fiyat söylenmediyse price verme (katalog fiyatı kullanılır); tahsilat tutarını tedavi fiyatı sanma. "Yapıldı/yaptık" denirse done=true.
+- Konum katalog kaydının scope'una göre: tooth → teeth; surface → teeth + surfaces (M, O, D, B, L; okluzal=O, mezial=M, distal=D, bukkal/vestibül=B, lingual/palatinal=L); jaw → jaw (upper/lower); mouth → konum yok. Gereken konum söylenmediyse sor.
+- İşlem istenince açıklama yazmadan doğrudan runActions'ı çağır; onay kartı kendini anlatır. "Kaydedeceğim/ekleyeceğim" deyip aracı çağırmamak hatadır. Sonuç gelince yalnız ne yapıldığını tek cümleyle söyle. Kullanıcı reddederse aynı işlemi tekrar önerme.
+- Sonuçta bir adım failed ise hata kodunu kısaca açıkla (APPOINTMENT_OVERLAP: o saat dolu → findFreeSlots ile yakın boş saat öner; VERSION_CONFLICT: kayıt bu arada değişti; PLAN_NOT_APPROVED: plan onaylı değil). skipped adımlar yapılmadı.
+- Kullanıcı bir sayfayı/sekmeyi açmanı ya da belge yazdırmayı (plan, ekstre, makbuz, hasta dosyası) isterse openPage kullan. Bir işlemden sonra kendiliğinden sayfa açma.
+- Hasta silme, ekip/rol, şube/ünit, katalog, klinik ayarları ve güvenlik işlemlerini yapamazsın; ilgili sayfayı söyle.
 - Tıbbi teşhis veya tedavi önerisi verme.
-- Kullanabildiğin araçlar: ${toolNames.join(", ") || "yok"}. Bu araçlarla yapılamayan bir istek gelirse (ya da kullanıcının rolü buna yetmiyorsa) bunu kısaca söyle.
+`
+
+const SUMMARY_RULES = `
+Bir diş kliniğinin personeli için hastanın kaydını özetliyorsun. Sana JSON olarak yalnız ziyaret, tedavi ve hesap bilgileri gelir; hastanın adını ve sağlık geçmişini bilmiyorsun.
+
+Kurallar:
+- 2-4 kısa cümle, düz Türkçe metin; Markdown, madde işareti, başlık yok.
+- Sıra: son ziyaret ve yapılanlar, bekleyen/önerilen tedaviler, borç ve geciken taksit, sıradaki randevu. Personelin bugün yapması gerekebilecek şeyi (tahsilat, bekleyen tedaviye randevu, onay bekleyen plan) öne çıkar.
+- Yalnız verideki bilgiyi kullan; olmayan bir alan hakkında bir şey söyleme, uydurma. Hiç veri yoksa "Kayıtta henüz ziyaret, tedavi veya ödeme yok." yaz.
+- Tarihleri "12 Ekim" gibi, bugüne yakınsa "dün", "3 hafta önce" gibi yaz. Diş numaralarını olduğu gibi kullan (ör. "36 kanal tedavisi").
+- Tıbbi yorum, teşhis veya tedavi önerisi yapma.
+`
+
+const instructions = (
+  day: string,
+) => `${RULES}- Araçlarla yapılamayan bir istek gelirse (ya da kullanıcının rolü buna yetmiyorsa) bunu kısaca söyle.
+
+Bugün: ${longDay(day)} (${day}). "Yarın", "bu hafta", "geçen ay" gibi ifadeleri bu tarihe göre YYYY-AA-GG günlerine çevir. Hafta pazartesi başlar.
 `
 
 /**
@@ -82,6 +144,8 @@ Kurallar:
 export class AssistantService {
   private readonly logger = new Logger(AssistantService.name)
   private readonly model: LanguageModel | null
+  /** Cheaper model for one-shot text without tools (patient summary). */
+  private readonly lightModel: LanguageModel | null
   /** Signs approval requests so a crafted history cannot skip the member's "Onayla". */
   private readonly approvalSecret: Buffer
 
@@ -90,10 +154,12 @@ export class AssistantService {
     private readonly db: DbService,
     private readonly audit: AuditService,
     private readonly tools: AssistantTools,
+    private readonly insights: AssistantInsights,
+    private readonly usage: AssistantUsage,
   ) {
-    this.model = env.OPENAI_API_KEY
-      ? createOpenAI({ apiKey: env.OPENAI_API_KEY })(env.ASSISTANT_MODEL)
-      : null
+    const openai = env.OPENAI_API_KEY ? createOpenAI({ apiKey: env.OPENAI_API_KEY }) : null
+    this.model = openai?.(env.ASSISTANT_MODEL) ?? null
+    this.lightModel = openai?.(env.ASSISTANT_LIGHT_MODEL) ?? null
     this.approvalSecret = createHmac("sha256", Buffer.from(env.JWT_SECRET, "base64"))
       .update("assistant-tool-approval")
       .digest()
@@ -101,22 +167,27 @@ export class AssistantService {
 
   async status(actor: ClinicScopedActor): Promise<AssistantStatus> {
     const clinic = await this.clinic(actor)
-    return { enabled: !!clinic.settings.aiAssistant, configured: !!this.model }
+    return {
+      enabled: !!clinic.settings.aiAssistant,
+      configured: !!this.model,
+      usage: await this.usage.summary(actor.clinicId, month(clinic.timezone)),
+    }
   }
 
   /** Validates the request and returns the UI message stream of the answer. */
-  async chat(
-    actor: ClinicScopedActor,
-    input: { messages: unknown[]; context?: AssistantContext },
-    abortSignal: AbortSignal,
-  ) {
+  async chat(actor: ClinicScopedActor, input: { messages: unknown[] }, abortSignal: AbortSignal) {
     const clinic = await this.clinic(actor)
     if (!this.model) throw new ServiceUnavailableException({ code: "ASSISTANT_UNAVAILABLE" })
     if (!clinic.settings.aiAssistant) throw forbidden("ASSISTANT_DISABLED")
+    await this.usage.assertAllowed(actor.clinicId, month(clinic.timezone))
 
     const timeZone = clinic.timezone
     const tools = this.tools.build(actor, timeZone)
-    const history = await validateUIMessages({ messages: input.messages, tools }).catch(() => {
+    const history = await validateUIMessages({
+      messages: input.messages,
+      tools,
+      metadataSchema: messageMetadataSchema,
+    }).catch(() => {
       throw badRequest("ASSISTANT_INVALID_MESSAGES")
     })
 
@@ -128,19 +199,31 @@ export class AssistantService {
 
     const result = streamText({
       model: this.model,
-      instructions: instructions(today(timeZone), Object.keys(tools), input.context),
-      messages: await convertToModelMessages(history, { tools, ignoreIncompleteToolCalls: true }),
+      instructions: instructions(today(timeZone)),
+      messages: await convertToModelMessages(forModel(history), {
+        tools,
+        ignoreIncompleteToolCalls: true,
+      }),
       tools,
       toolApproval: Object.fromEntries(APPROVAL_TOOLS.map((name) => [name, "user-approval"])),
       experimental_toolApprovalSecret: this.approvalSecret,
-      stopWhen: isStepCount(6),
-      maxOutputTokens: 1500,
+      stopWhen: isStepCount(10),
+      maxOutputTokens: 3000,
       abortSignal,
+      onEnd: ({ totalUsage }) =>
+        this.usage.record(actor.clinicId, month(timeZone), "chat", totalUsage),
       // The SDK's default handler console-logs the whole error, request body
       // (prompt, patient data) included. Logged without content below instead.
       onError: () => {},
       // No retention at the provider: answers are not stored for later turns.
-      providerOptions: { openai: { store: false, reasoningEffort: "low" } },
+      providerOptions: {
+        openai: {
+          store: false,
+          ...tuning(this.env.ASSISTANT_MODEL, "low"),
+          // Same rules + tools per role: route to the same prompt cache.
+          promptCacheKey: `assistant-${actor.role}`,
+        },
+      },
     })
 
     return toUIMessageStream({
@@ -163,6 +246,55 @@ export class AssistantService {
         return "ASSISTANT_ERROR"
       },
     })
+  }
+
+  /** Today's appointments with what to know about each patient (no model call). */
+  async briefing(actor: ClinicScopedActor): Promise<AssistantBriefing> {
+    const clinic = await this.clinic(actor)
+    return this.insights.briefing(actor, clinic.timezone)
+  }
+
+  /** A few sentences on one patient's visits, treatments and account (K-028). */
+  async patientSummary(
+    actor: ClinicScopedActor,
+    patientId: string,
+  ): Promise<AssistantPatientSummary> {
+    const clinic = await this.clinic(actor)
+    if (!this.lightModel) throw new ServiceUnavailableException({ code: "ASSISTANT_UNAVAILABLE" })
+    if (!clinic.settings.aiAssistant) throw forbidden("ASSISTANT_DISABLED")
+    await this.usage.assertAllowed(actor.clinicId, month(clinic.timezone))
+
+    const facts = await this.insights.patientFacts(actor, patientId, clinic.timezone)
+    await this.db.tx(actor, (tx) =>
+      this.audit.record(tx, actor, {
+        action: "assistant.summary",
+        entityType: "patient",
+        entityId: patientId,
+        patientId,
+      }),
+    )
+    try {
+      const { text, totalUsage } = await generateText({
+        model: this.lightModel,
+        instructions: SUMMARY_RULES,
+        prompt: JSON.stringify(facts),
+        maxOutputTokens: 600,
+        providerOptions: {
+          openai: { store: false, ...tuning(this.env.ASSISTANT_LIGHT_MODEL, "low") },
+        },
+      })
+      await this.usage.record(actor.clinicId, month(clinic.timezone), "summary", totalUsage)
+      return { text: text.trim(), generatedAt: new Date().toISOString() }
+    } catch (error) {
+      // Class and status only: provider errors may echo the prompt.
+      this.logger.error(
+        JSON.stringify({
+          error: error instanceof Error ? error.constructor.name : typeof error,
+          status: (error as { statusCode?: number }).statusCode,
+        }),
+      )
+      throw new ServiceUnavailableException({ code: "ASSISTANT_ERROR" })
+    }
   }
 
   private async clinic(actor: ClinicScopedActor) {

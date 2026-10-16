@@ -5,6 +5,9 @@ import { AppointmentsController } from "./appointments/appointments.controller.j
 import { AppointmentsService } from "./appointments/appointments.service.js"
 import { AssistantController } from "./assistant/assistant.controller.js"
 import { AssistantService } from "./assistant/assistant.service.js"
+import { AssistantActions } from "./assistant/assistant.actions.js"
+import { AssistantInsights } from "./assistant/assistant.insights.js"
+import { AssistantUsage } from "./assistant/assistant.usage.js"
 import { AssistantTools } from "./assistant/assistant.tools.js"
 import {
   AnamnesisController,
@@ -98,7 +101,7 @@ class AppointmentsModule {}
 @Module({
   controllers: [CatalogController, ClinicalController, AnamnesisController],
   providers: [CatalogService, ClinicalService, AnamnesisService],
-  exports: [ClinicalService],
+  exports: [CatalogService, ClinicalService, AnamnesisService],
 })
 class ClinicalModule {}
 
@@ -113,13 +116,27 @@ class FinanceModule {}
   imports: [FinanceModule],
   controllers: [NotificationsController],
   providers: [NotificationsService],
+  exports: [NotificationsService],
 })
 class NotificationsModule {}
 
 @Module({
-  imports: [PatientsModule, AppointmentsModule, ClinicalModule, FinanceModule, TenancyModule],
+  imports: [
+    PatientsModule,
+    AppointmentsModule,
+    ClinicalModule,
+    FinanceModule,
+    NotificationsModule,
+    TenancyModule,
+  ],
   controllers: [AssistantController],
-  providers: [AssistantService, AssistantTools],
+  providers: [
+    AssistantService,
+    AssistantTools,
+    AssistantActions,
+    AssistantInsights,
+    AssistantUsage,
+  ],
 })
 class AssistantModule {}
 

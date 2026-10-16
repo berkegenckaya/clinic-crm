@@ -53,7 +53,7 @@ export function Assistant() {
     <>
       <PageHeader
         title="AI asistan"
-        description="Randevular, hastalar, tedaviler ve finans hakkında soru sorun; yalnız okuma yapar."
+        description="Soru sorun ya da işlem yaptırın; her değişiklik onayınızdan sonra kaydedilir."
         actions={
           <Button variant="outline" onClick={reset}>
             <SquarePen /> Yeni sohbet

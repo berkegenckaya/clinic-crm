@@ -1,4 +1,5 @@
 import { z } from "zod"
+import type { AnamnesisData } from "./anamnesis.js"
 
 // --- AI assistant (K-026) ---------------------------------------------------
 // Read-only questions over the clinic's data. Each tool returns the full rows
@@ -12,40 +13,36 @@ export const assistantContextSchema = z.object({
 })
 export type AssistantContext = z.infer<typeof assistantContextSchema>
 
+/** A user message's metadata: the page it was sent from (K-029). */
+export const assistantMessageMetadataSchema = z
+  .object({ context: assistantContextSchema.optional() })
+  .optional()
+export type AssistantMessageMetadata = z.infer<typeof assistantMessageMetadataSchema>
+
 /** Chat request: the UI message history kept in the browser (validated by the AI SDK). */
 export const assistantChatSchema = z.object({
   messages: z.array(z.unknown()).min(1).max(40),
-  context: assistantContextSchema.optional(),
 })
 
-const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)
-
-/** Write tools: the member approves each call in the chat before it runs. */
-export const assistantCreateAppointmentSchema = z.object({
-  patientId: z.uuid(),
-  unitId: z.uuid().describe("findFreeSlots sonucundaki ünit id'si"),
-  doctorId: z.uuid().optional().describe("findFreeSlots sonucundaki hekim id'si"),
-  date: z.iso.date().describe("YYYY-AA-GG"),
-  time: hhmm.describe("Başlangıç saati SS:DD (klinik saati)"),
-  durationMinutes: z.number().int().min(5).max(480),
-  title: z.string().trim().max(200).optional().describe("Örn. Kontrol, Dolgu"),
-})
-export type AssistantCreateAppointmentInput = z.infer<typeof assistantCreateAppointmentSchema>
-
-export const assistantRecordPaymentSchema = z.object({
-  patientId: z.uuid(),
-  amount: z.number().positive().max(1_000_000_000).describe("Türk lirası, ör. 1250.50"),
-  method: z.enum(["cash", "card", "transfer", "other"]),
-  notes: z.string().trim().max(500).optional(),
-})
-export type AssistantRecordPaymentInput = z.infer<typeof assistantRecordPaymentSchema>
 export type AssistantChatInput = z.infer<typeof assistantChatSchema>
+
+/** This month's model usage of the clinic (K-029). */
+export type AssistantUsageSummary = {
+  /** "2026-10" in the clinic's time zone. */
+  month: string
+  /** Billable tokens: cached input counts a tenth. */
+  tokens: number
+  requests: number
+  /** Monthly limit; 0 = none. */
+  limit: number
+}
 
 export type AssistantStatus = {
   /** The clinic turned the assistant on (Klinik ayarları). */
   enabled: boolean
   /** The server has a model configured. */
   configured: boolean
+  usage: AssistantUsageSummary
 }
 
 type PatientRef = { id: string; fileNo: number; firstName: string; lastName: string }
@@ -115,6 +112,16 @@ export type AssistantAccount = {
   balance: number
   planned: number
   nextInstallment: { dueDate: string; amount: number; status: string } | null
+  installmentPlanId: string | null
+  /** Latest payments first (not cancelled), for "cancel that payment". */
+  payments: {
+    id: string
+    paidAt: string
+    kind: "payment" | "refund"
+    method: "cash" | "card" | "transfer" | "other"
+    amount: number
+    receiptNo: number
+  }[]
 }
 
 export type AssistantInstallments = {
@@ -168,19 +175,93 @@ export type AssistantFreeSlots = {
   doctors: { id: string; name: string }[]
 }
 
-export type AssistantCreatedAppointment = {
-  id: string
-  startsAt: string
-  endsAt: string
-  title: string | null
-  doctorName: string | null
+export type AssistantAnamnesis = {
   patient: PatientRef
+  /** null: nothing recorded yet. */
+  recordedAt: string | null
+  conditions: string[]
+  allergies: string[]
+  otherConditions: string | null
+  otherAllergies: string | null
+  medications: string | null
+  flags: {
+    anticoagulant: boolean
+    bisphosphonate: boolean
+    pregnant: boolean
+    breastfeeding: boolean
+    smoker: boolean
+    alcohol: boolean
+  }
 }
 
-export type AssistantRecordedPayment = {
-  id: string
-  amount: number
-  method: "cash" | "card" | "transfer" | "other"
-  receiptNo: number
+export type AssistantChart = {
   patient: PatientRef
+  findings: { id: string; tooth: number; surfaces: string[]; kind: string; notes: string | null }[]
 }
+
+export type AssistantPayments = {
+  from: string
+  to: string
+  payments: {
+    id: string
+    paidAt: string
+    kind: "payment" | "refund"
+    method: "cash" | "card" | "transfer" | "other"
+    amount: number
+    receiptNo: number
+    patient: PatientRef
+  }[]
+}
+
+export type AssistantNotifications = {
+  unread: number
+  items: {
+    key: string
+    kind: string
+    severity: "high" | "normal" | "info"
+    at: string
+    state: "new" | "read" | "snoozed"
+    patient: PatientRef | null
+  }[]
+}
+
+export type AssistantResources = {
+  branches: { id: string; name: string }[]
+  units: { id: string; name: string; branchName: string }[]
+  doctors: { id: string; name: string }[]
+}
+
+export type AssistantCatalog = {
+  query: string
+  items: { id: string; name: string; category: string; scope: string; price: number | null }[]
+}
+
+// --- Day briefing and patient summary (K-028) -------------------------------
+
+/**
+ * Today's appointments with what the team should know before each patient
+ * comes in. A field is missing when the member's role cannot see it.
+ */
+export type AssistantBriefing = {
+  day: string
+  counts: { total: number; done: number; noShow: number; waiting: number }
+  appointments: {
+    id: string
+    startsAt: string
+    endsAt: string
+    status: "scheduled" | "completed" | "cancelled" | "no_show"
+    title: string | null
+    doctorName: string | null
+    patient: PatientRef & { phoneE164: string | null }
+    /** Current medical history (clinical.read); null: never recorded. */
+    anamnesis?: AnamnesisData | null
+    /** Kuruş; positive: the patient owes (finance.collect). */
+    balance?: number
+    overdue?: { count: number; amount: number } | null
+    /** Treatments waiting in an approved plan (clinical.read). */
+    waitingItems?: number
+  }[]
+}
+
+/** A short AI-written summary of one patient's record (no health history). */
+export type AssistantPatientSummary = { text: string; generatedAt: string }
