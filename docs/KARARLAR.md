@@ -238,3 +238,52 @@ Kullanıcı isteği (2026-10-15): kenar çubuğundaki "Yakında" menüler doldur
 - Hatırlatmalar: yarınki randevular, borçlular, taksitler, gelmeyenler, kontrol çağrısı, doğum günü (`GET /messages/audience`). Şablon değişkenleri metne doldurulur, seçilenler kuyruğa alınır.
 - **Sağlayıcı şimdilik `manual`:** sunucudan hiçbir şey çıkmaz; her mesaj WhatsApp (`wa.me`) ya da telefonun SMS uygulamasında hazır açılır, gönder'e üye basar ve "gönderildi" işaretler. SMS/WhatsApp Business sağlayıcısı (F3) `deliver`'ı değiştirir; İYS/pazarlama rızası kontrolü o zaman eklenir.
 - İzin `messages.send`: sahip, yönetici, asistan, muhasebe (hekim yok). Audit meta'sında yalnız sayı/amaç/kanal/durum.
+
+## K-033 Super Admin paneli: /admin, ayrı oturum, hasta verisi yalnız destek izniyle
+
+Kullanıcı kararı (2026-10-18): AWS en sona; önce Super Admin. Kapsam: Genel bakış + Klinikler, Destek erişimi, Kayıt izi. Platform ekibi yönetimi sonraya.
+
+- **Konum:** aynı web uygulamasında `/admin` (giriş `/admin/login`, ilk girişte `/admin/two-factor`). Tek build/deploy; canlıda istenirse `admin.` alt alan adına yönlendirilir. Aynı tema, başlıkta "Platform" rozeti, kenar çubuğunda "Platform yönetimi".
+- **Oturum:** platform realm'i (`pat/prt/pcsrf`, K-007). Web'de `platformApi` (lib/api), `usePlatformMe`; proxy `/admin/*` için `pcsrf` çerezine bakar. Klinik ve platform oturumu aynı tarayıcıda birbirinden bağımsız.
+- **API (migration yok):** `GET /platform/overview` (durum sayıları, son 30 gün kayıt, 7 gün içinde biten denemeler, son 7 günde kullanan klinik, aktif destek izni, aylık AI token toplamı), `GET /platform/clinics` (+ sahip, son personel işlemi), `GET /platform/clinics/:id` (üyeler, 30 günde işlem sayısı, AI kullanımı/sınırı), `POST /platform/clinics/:id/trial` (bitiş günü İstanbul gün sonu; askıdaki klinik askıda kalır), `GET /platform/audit` (klinikler arası, ad çözümlü, `platformOnly`/`actorType`/`clinicId`, `before` ile sayfalı).
+- **Neler görünür:** klinik, üyelik ve kullanıcı (personel) bilgisi, audit (zaten PHI'sız, K-008), Valkey'deki AI sayaçları. Hasta sayısı bile gösterilmez: RLS platforma hasta tablolarını izinsiz açmaz ve bunun için bir istisna açılmadı. "Son kullanım" audit'teki son personel işleminden.
+- **Platform rolleri:** askıya alma/açma ve deneme uzatma yalnız `owner` ve `billing` (`PLATFORM_ROLE`); `support` görüntüler ve destek erişimini kullanır. `createAdmin` rol alır (CLI varsayılanı `owner`).
+- **Destek erişimi:** geçerli izinler listesi → klinik → hasta arama (salt okuma) → yan panelde hasta kimlik bilgileri. Her liste ve kart kliniğin audit'ine yazılır (mevcut uçlar).
+
+## K-034 Super Admin operasyonları: modüller, AI kotası, notlar, kullanıcı desteği, duyurular, sistem
+
+Kullanıcı kararı (2026-10-18): öneri listesinden 2, 3, 4, 6, 7, 8, 9 yapıldı. Abonelik/ödeme (5) bilerek dışarıda (F6). Platform ekibi yönetimi (1) sonraya.
+
+- **Migration `0012_platform_ops`:** `clinic_accounts` (klinik başına tek satır: `tags`, `ai_monthly_tokens`, `ai_bonus_tokens` + `ai_bonus_month`, `features` jsonb, yalnız kapalı modüller `{inventory:false}`), `clinic_notes`, `announcements`, `app.migration_status()` (SECURITY DEFINER; API rolü `drizzle` şemasını okuyamıyor). Platform alanları `clinics` tablosuna konmadı: klinik personeli o satırı güncelleyebiliyor, `clinic_accounts`'a ise yalnız platform yazar (RLS).
+- **RLS:** `clinic_accounts`: klinik kendi satırını okur, yazma yalnız platform. `clinic_notes`: yalnız platform; klinik görmez, kliniğin audit'ine yazılmaz. `announcements`: platform hepsini görür; klinik kullanıcısı yalnız şu an yayında olan ve kendine (ya da herkese) gidenleri.
+- **Modül kapatma (8):** `assistant`, `inventory`, `messaging`, `reports`. Kapalı modülün izinleri (`FEATURE_PERMISSIONS`) guard'da `FEATURE_DISABLED` ile reddedilir. Controller'lara ayrı dekoratör eklenmedi, izin adı modülü belirliyor. `/auth/me` bu izinleri listeden çıkarır (kenar çubuğu kendiliğinden gizler) ve `disabledFeatures` döner. AI araçları ve `runActions` adımları da aynı izin filtresinden geçer. Asistan `allowed` ile kapanır. Veri silinmez. Tedavi "yapıldı" olunca stok düşümü stok kapalıyken de çalışır (bilerek).
+- **Ayar okuma:** `ClinicAccountService` (CoreModule, global), 30 sn TTL önbellek. Platform değişikliği aynı süreçte hemen geçerli olur, diğer süreçlerde en geç 30 sn içinde.
+- **AI kotası (6):** etkin sınır = (kliniğe özel ?? env varsayılanı) + o ayın bonusu. 0 = sınırsız. Bonus yalnız girildiği ay (klinik saat dilimi) geçerli. Genel bakış toplamı `AssistantUsage.counts()` ile alınır, klinik başına sınır sorgusu yapılmaz.
+- **Rol kuralları:** etiket ve not her platform rolü. Modül ve kota `owner`/`billing`. Kullanıcı desteği ve duyurular `owner`/`support`. Not silme yazarı ya da `owner`.
+- **Kullanıcı desteği (2):** şifre sıfırlama bağlantısı (`AuthService.sendPasswordReset`), kilit açma, tüm oturumları kapatma, 2FA sıfırlama (oturumlar da kapanır; kullanıcı globaldir, diğer kliniklerini de etkiler, UI uyarır), sahiplik devri (eski sahip `admin` olur). Üyelik yazma RLS'de platforma kapalı. Devir, kliniğin bağlamında `system` aktörüyle yapılır, audit satırı platform yöneticisini yazar. Hepsi kliniğin audit'ine `platform.member_*` olarak düşer.
+- **Başlangıç hunisi (7):** audit'teki ilk `patient.create` / `appointment.create` / `payment.create` / `invitation.create` kayıtlarından hesaplanır, hasta tablosu okunmaz. "Takılan klinik": deneme/aktif, 7 günden eski, 7 gündür personel işlemi yok.
+- **Duyurular (9):** tüm klinikler ya da seçili liste, başlangıç ve bitiş zamanı, "Bitir". Panelde `Alert` bandı olarak görünür. Kullanıcının kapattığı id'ler `localStorage`'da tutulur.
+- **Sistem (4):** DB/Valkey gecikmesi, DB boyutu ve sürümü, uygulanan/toplam migration (`_journal.json` ile), ileriye hazır audit bölümü, son 24 saatin 5xx sayısı (süreç içi sayaç, `SafeExceptionFilter`; tek API örneği için doğru, ikinci örnekte Valkey'e taşınmalı), entegrasyon durumu (OpenAI, Sentry, e-posta, SMS).
+
+## K-035 Hasta dosyaları: röntgen, fotoğraf, belge (S3 presigned, lokalde disk)
+
+Kullanıcı kararı (2026-10-18): F1'in kalanı; sıra dosya/röntgen → içe aktarma → randevu eklentileri → odontogram devamı.
+
+- **Tablo:** F0'dan beri boş duran `patient_files` genişletildi (migration `0013_patient_files`: `title`, `notes`, `thumb_key`, `status`, `updated_at`; tür listesi: panoramik/periapikal/bitewing/sefalometrik röntgen, CBCT, ağız içi/dışı fotoğraf, tarama, belge, onam, laboratuvar, diğer). RLS 0002'den beri hasta verisi politikası.
+- **Akış:** `POST /patients/:id/files` satırı `pending` açar ve imzalı yükleme adresi döner → tarayıcı dosyayı doğrudan depoya `PUT` eder (ilerleme çubuğu) → `POST /patient-files/:id/complete` nesnenin var olduğunu ve **bildirilen boyutla birebir aynı** olduğunu kontrol eder, `ready` yapar. Bekleyen satır listede görünmez; yükleme başarısızsa web satırı siler.
+- **Depo:** `S3_BUCKET` varsa S3 (Terraform'daki private, KMS'li, sürümlü kova; EC2 rolüyle), yoksa `STORAGE_DIR` klasörü. Yerel depo da aynı akışı kullanır: API `/api/v1/storage/<imzalı belirteç>` ile PUT/GET sunar (HMAC, 15 dk yükleme / 1 saat önizleme). staging/production'da `S3_BUCKET` yoksa API başlamaz. Kamal `FILES_BUCKET` değişkeninden okur.
+- **Önizleme:** resimler için tarayıcı 480 px JPEG küçük resim üretip ayrıca yükler (sunucuda resim işleme yok). DICOM/zip/STL/HEIC/TIFF önizlemesiz, indirilir.
+- **Güvenlik:** kabul edilen türler listesi (HTML/SVG/script yok). Yerel depo yanıtları `nosniff` + (PDF hariç) `CSP: sandbox`. Dosyayı açmak/indirmek kısa ömürlü bağlantıyla olur ve `patient_file.view` / `patient_file.download` audit'ine yazılır; dosya adı ve not audit'e girmez. Silme yumuşak (`deleted_at`), nesne saklama süresince kalır.
+- **İzinler:** görme `clinical.read`; yükleme/düzenleme/silme `patients.write` (asistan da röntgen yükleyebilir; muhasebe göremez).
+- **Arayüz:** hasta kartında **Dosyalar** sekmesi: sürükle-bırak çoklu yükleme (tür dosya adından tahmin edilir, diş no ve çekim tarihi), Röntgen/Fotoğraf/Belge ve diş filtresi, kartlı ızgara, görüntüleyici (yakınlaştırma, kaydırma, döndürme, parlaklık/kontrast, röntgende negatif, ←/→ ile gezinme).
+- Lokal geliştirmede Next rewrite'ı gövdeyi varsayılan 10 MB'ta kesiyordu → `experimental.proxyClientMaxBodySize: "110mb"` (AWS'de dosya doğrudan S3'e gider).
+
+## K-036 Rakipten içe aktarma: hasta + randevu (Excel/CSV)
+
+- **Dosya tarayıcıda okunur:** `.xlsx` (fflate + DOMParser, ilk sayfa; tarih hücreleri Excel seri sayısı olarak gelir ve çevrilir), `.csv` (ayraç `;` `,` sekme tahmini; UTF-8 değilse Windows-1254). Eski `.xls` okunmaz, kullanıcıya xlsx/CSV olarak kaydetmesi söylenir. Sunucuya dosya gitmez, yalnız eşlenmiş satırlar (500'lük gruplar).
+- **Sütun eşleştirme:** başlık adlarından otomatik (Türkçe karakter/noktalama bağımsız), kullanıcı değiştirebilir; her alanın yanında örnek değer. Randevuda dosyadaki hekim/ünit adları klinikteki üyelere/ünitelere eşlenir (ad eşleşirse otomatik).
+- **Önce kontrol:** "Kontrol et" aynı uçları `dryRun: true` ile çağırır; sunucu her şeyi gerçekten yapıp işlemi geri alır, bu yüzden önizleme birebir doğrudur. Sonra "N kayıt aktar".
+- **Satır satır:** her satır kendi savepoint'inde; hatalı satır (geçersiz telefon/e-posta/TC, ad yok, tarih okunamadı …) atlanır ve satır numarasıyla listelenir, liste CSV indirilebilir.
+- **Tekrar yok:** yeni `patients.external_ref` (eski programdaki hasta no; migration `0014_patient_import`, klinik içinde tekil). Hasta eşleşmesi: hasta no → TC → telefon + ad. Randevu hastası: hasta no → telefon (+ad) → tam ad (tekse). Aynı hasta + aynı başlangıç saati olan randevu "zaten kayıtlı" sayılır. Aynı dosyayı iki kez yüklemek bir şey çoğaltmaz.
+- **Randevu:** saat klinik saat diliminde duvar saati olarak gelir, sunucu çevirir. Süre: süre sütunu, yoksa bitiş saati, yoksa 30 dk. Durum yazısı (geldi/gelmedi/iptal …) çevrilir; boşsa geçmiş → `completed`, gelecek → `scheduled`. Çakışma kontrolü yapılmaz (geçmiş kayıt). İsteğe bağlı "bulunamayan hastaları oluştur".
+- **Yer ve yetki:** Klinik ayarları → **İçe aktarma** (`clinic.settings.manage`: sahip, yönetici). `POST /imports/patients`, `POST /imports/appointments`. Her kayıt kendi `patient.create` / `appointment.create` audit'ini (`meta.imported`) ve toplu `import.*` satırını (yalnız sayılar) yazar.

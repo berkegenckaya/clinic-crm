@@ -1731,6 +1731,401 @@
         "x-required-permission": "clinic.read"
       }
     },
+    "/api/v1/patients/{id}/files": {
+      "get": {
+        "operationId": "FilesController_list",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "xray_panoramic",
+                "xray_periapical",
+                "xray_bitewing",
+                "xray_cephalometric",
+                "cbct",
+                "photo_intraoral",
+                "photo_extraoral",
+                "scan",
+                "document",
+                "consent",
+                "lab",
+                "other"
+              ]
+            }
+          },
+          {
+            "name": "tooth",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "PERMISSION_DENIED · MFA_REQUIRED · CLINIC_NOT_SELECTED · CLINIC_SUSPENDED · CSRF_FAILED"
+          }
+        },
+        "security": [
+          {
+            "clinic-session": []
+          },
+          {
+            "csrf": []
+          }
+        ],
+        "tags": [
+          "files"
+        ],
+        "x-required-permission": "clinical.read"
+      },
+      "post": {
+        "operationId": "FilesController_create",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "fileName": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "mimeType": {
+                    "type": "string",
+                    "enum": [
+                      "image/jpeg",
+                      "image/png",
+                      "image/webp",
+                      "image/gif",
+                      "image/bmp",
+                      "image/tiff",
+                      "image/heic",
+                      "image/heif",
+                      "application/pdf",
+                      "application/dicom",
+                      "application/zip",
+                      "application/x-zip-compressed",
+                      "model/stl",
+                      "application/octet-stream"
+                    ]
+                  },
+                  "sizeBytes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 104857600
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "xray_panoramic",
+                      "xray_periapical",
+                      "xray_bitewing",
+                      "xray_cephalometric",
+                      "cbct",
+                      "photo_intraoral",
+                      "photo_extraoral",
+                      "scan",
+                      "document",
+                      "consent",
+                      "lab",
+                      "other"
+                    ]
+                  },
+                  "title": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "teeth": {
+                    "maxItems": 32,
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "takenOn": {
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                  },
+                  "notes": {
+                    "type": "string",
+                    "maxLength": 2000
+                  },
+                  "thumbnail": {
+                    "default": false,
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "fileName",
+                  "mimeType",
+                  "sizeBytes",
+                  "kind"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "PERMISSION_DENIED · MFA_REQUIRED · CLINIC_NOT_SELECTED · CLINIC_SUSPENDED · CSRF_FAILED"
+          }
+        },
+        "security": [
+          {
+            "clinic-session": []
+          },
+          {
+            "csrf": []
+          }
+        ],
+        "tags": [
+          "files"
+        ],
+        "x-required-permission": "patients.write"
+      }
+    },
+    "/api/v1/patient-files/{id}/complete": {
+      "post": {
+        "operationId": "FilesController_complete",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "PERMISSION_DENIED · MFA_REQUIRED · CLINIC_NOT_SELECTED · CLINIC_SUSPENDED · CSRF_FAILED"
+          }
+        },
+        "security": [
+          {
+            "clinic-session": []
+          },
+          {
+            "csrf": []
+          }
+        ],
+        "tags": [
+          "files"
+        ],
+        "x-required-permission": "patients.write"
+      }
+    },
+    "/api/v1/patient-files/{id}": {
+      "patch": {
+        "operationId": "FilesController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "xray_panoramic",
+                      "xray_periapical",
+                      "xray_bitewing",
+                      "xray_cephalometric",
+                      "cbct",
+                      "photo_intraoral",
+                      "photo_extraoral",
+                      "scan",
+                      "document",
+                      "consent",
+                      "lab",
+                      "other"
+                    ]
+                  },
+                  "title": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "teeth": {
+                    "maxItems": 32,
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "takenOn": {
+                    "nullable": true,
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                  },
+                  "notes": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 2000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "PERMISSION_DENIED · MFA_REQUIRED · CLINIC_NOT_SELECTED · CLINIC_SUSPENDED · CSRF_FAILED"
+          }
+        },
+        "security": [
+          {
+            "clinic-session": []
+          },
+          {
+            "csrf": []
+          }
+        ],
+        "tags": [
+          "files"
+        ],
+        "x-required-permission": "patients.write"
+      },
+      "delete": {
+        "operationId": "FilesController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "PERMISSION_DENIED · MFA_REQUIRED · CLINIC_NOT_SELECTED · CLINIC_SUSPENDED · CSRF_FAILED"
+          }
+        },
+        "security": [
+          {
+            "clinic-session": []
+          },
+          {
+            "csrf": []
+          }
+        ],
+        "tags": [
+          "files"
+        ],
+        "x-required-permission": "patients.write"
+      }
+    },
+    "/api/v1/patient-files/{id}/url": {
+      "get": {
+        "operationId": "FilesController_url",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "download",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "false",
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "PERMISSION_DENIED · MFA_REQUIRED · CLINIC_NOT_SELECTED · CLINIC_SUSPENDED · CSRF_FAILED"
+          }
+        },
+        "security": [
+          {
+            "clinic-session": []
+          },
+          {
+            "csrf": []
+          }
+        ],
+        "tags": [
+          "files"
+        ],
+        "x-required-permission": "clinical.read"
+      }
+    },
     "/api/v1/appointments": {
       "get": {
         "operationId": "AppointmentsController_list",
@@ -2038,6 +2433,221 @@
           "appointments"
         ],
         "x-required-permission": "appointments.write"
+      }
+    },
+    "/api/v1/imports/patients": {
+      "post": {
+        "operationId": "ImportsController_patients",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "rows": {
+                    "minItems": 1,
+                    "maxItems": 500,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "ref": {
+                          "type": "string",
+                          "maxLength": 64
+                        },
+                        "firstName": {
+                          "type": "string",
+                          "maxLength": 200
+                        },
+                        "lastName": {
+                          "type": "string",
+                          "maxLength": 200
+                        },
+                        "phone": {
+                          "type": "string",
+                          "maxLength": 64
+                        },
+                        "email": {
+                          "type": "string",
+                          "maxLength": 254
+                        },
+                        "birthDate": {
+                          "type": "string",
+                          "maxLength": 10
+                        },
+                        "gender": {
+                          "type": "string",
+                          "enum": [
+                            "female",
+                            "male",
+                            "other"
+                          ]
+                        },
+                        "nationalId": {
+                          "type": "string",
+                          "maxLength": 20
+                        },
+                        "address": {
+                          "type": "string",
+                          "maxLength": 500
+                        },
+                        "source": {
+                          "type": "string",
+                          "maxLength": 50
+                        },
+                        "notes": {
+                          "type": "string",
+                          "maxLength": 5000
+                        }
+                      }
+                    }
+                  },
+                  "dryRun": {
+                    "default": false,
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "rows"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "PERMISSION_DENIED · MFA_REQUIRED · CLINIC_NOT_SELECTED · CLINIC_SUSPENDED · CSRF_FAILED"
+          }
+        },
+        "security": [
+          {
+            "clinic-session": []
+          },
+          {
+            "csrf": []
+          }
+        ],
+        "tags": [
+          "imports"
+        ],
+        "x-required-permission": "clinic.settings.manage"
+      }
+    },
+    "/api/v1/imports/appointments": {
+      "post": {
+        "operationId": "ImportsController_appointments",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "rows": {
+                    "minItems": 1,
+                    "maxItems": 500,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "patientRef": {
+                          "type": "string",
+                          "maxLength": 64
+                        },
+                        "patientPhone": {
+                          "type": "string",
+                          "maxLength": 64
+                        },
+                        "patientName": {
+                          "type": "string",
+                          "maxLength": 400
+                        },
+                        "start": {
+                          "type": "string",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z)|(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?)$"
+                        },
+                        "durationMinutes": {
+                          "default": 30,
+                          "type": "integer",
+                          "minimum": 5,
+                          "maximum": 720
+                        },
+                        "doctorId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "unitId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "title": {
+                          "type": "string",
+                          "maxLength": 200
+                        },
+                        "notes": {
+                          "type": "string",
+                          "maxLength": 2000
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "scheduled",
+                            "completed",
+                            "cancelled",
+                            "no_show"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "start",
+                        "unitId"
+                      ]
+                    }
+                  },
+                  "createMissingPatients": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "dryRun": {
+                    "default": false,
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "rows"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "PERMISSION_DENIED · MFA_REQUIRED · CLINIC_NOT_SELECTED · CLINIC_SUSPENDED · CSRF_FAILED"
+          }
+        },
+        "security": [
+          {
+            "clinic-session": []
+          },
+          {
+            "csrf": []
+          }
+        ],
+        "tags": [
+          "imports"
+        ],
+        "x-required-permission": "clinic.settings.manage"
       }
     },
     "/api/v1/treatment-catalog": {
@@ -5996,10 +6606,215 @@
         ]
       }
     },
+    "/api/v1/platform/overview": {
+      "get": {
+        "operationId": "PlatformController_overview",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "MFA_REQUIRED · CSRF_FAILED · NO_SUPPORT_GRANT"
+          }
+        },
+        "security": [
+          {
+            "platform-session": []
+          },
+          {
+            "platform-csrf": []
+          }
+        ],
+        "tags": [
+          "platform"
+        ]
+      }
+    },
     "/api/v1/platform/clinics": {
       "get": {
         "operationId": "PlatformController_listClinics",
         "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "MFA_REQUIRED · CSRF_FAILED · NO_SUPPORT_GRANT"
+          }
+        },
+        "security": [
+          {
+            "platform-session": []
+          },
+          {
+            "platform-csrf": []
+          }
+        ],
+        "tags": [
+          "platform"
+        ]
+      }
+    },
+    "/api/v1/platform/clinics/{id}": {
+      "get": {
+        "operationId": "PlatformController_clinic",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "MFA_REQUIRED · CSRF_FAILED · NO_SUPPORT_GRANT"
+          }
+        },
+        "security": [
+          {
+            "platform-session": []
+          },
+          {
+            "platform-csrf": []
+          }
+        ],
+        "tags": [
+          "platform"
+        ]
+      }
+    },
+    "/api/v1/platform/clinics/{id}/trial": {
+      "post": {
+        "operationId": "PlatformController_extendTrial",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "trialEndsAt": {
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                  }
+                },
+                "required": [
+                  "trialEndsAt"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "MFA_REQUIRED · CSRF_FAILED · NO_SUPPORT_GRANT"
+          }
+        },
+        "security": [
+          {
+            "platform-session": []
+          },
+          {
+            "platform-csrf": []
+          }
+        ],
+        "tags": [
+          "platform"
+        ]
+      }
+    },
+    "/api/v1/platform/audit": {
+      "get": {
+        "operationId": "PlatformController_auditLog",
+        "parameters": [
+          {
+            "name": "clinicId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "actorType",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "user",
+                "platform",
+                "system",
+                "anonymous"
+              ]
+            }
+          },
+          {
+            "name": "platformOnly",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "exclusiveMinimum": true,
+              "maximum": 9007199254740991
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 50,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": ""
@@ -6094,6 +6909,543 @@
             }
           }
         ],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "MFA_REQUIRED · CSRF_FAILED · NO_SUPPORT_GRANT"
+          }
+        },
+        "security": [
+          {
+            "platform-session": []
+          },
+          {
+            "platform-csrf": []
+          }
+        ],
+        "tags": [
+          "platform"
+        ]
+      }
+    },
+    "/api/v1/platform/tags": {
+      "get": {
+        "operationId": "PlatformController_tags",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "MFA_REQUIRED · CSRF_FAILED · NO_SUPPORT_GRANT"
+          }
+        },
+        "security": [
+          {
+            "platform-session": []
+          },
+          {
+            "platform-csrf": []
+          }
+        ],
+        "tags": [
+          "platform"
+        ]
+      }
+    },
+    "/api/v1/platform/clinics/{id}/account": {
+      "patch": {
+        "operationId": "PlatformController_updateAccount",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "tags": {
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 30
+                    }
+                  },
+                  "aiMonthlyTokens": {
+                    "nullable": true,
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000000
+                  },
+                  "aiBonusTokens": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000000
+                  },
+                  "disabledFeatures": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "assistant",
+                        "inventory",
+                        "messaging",
+                        "reports"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "MFA_REQUIRED · CSRF_FAILED · NO_SUPPORT_GRANT"
+          }
+        },
+        "security": [
+          {
+            "platform-session": []
+          },
+          {
+            "platform-csrf": []
+          }
+        ],
+        "tags": [
+          "platform"
+        ]
+      }
+    },
+    "/api/v1/platform/clinics/{id}/notes": {
+      "get": {
+        "operationId": "PlatformController_notes",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "MFA_REQUIRED · CSRF_FAILED · NO_SUPPORT_GRANT"
+          }
+        },
+        "security": [
+          {
+            "platform-session": []
+          },
+          {
+            "platform-csrf": []
+          }
+        ],
+        "tags": [
+          "platform"
+        ]
+      },
+      "post": {
+        "operationId": "PlatformController_addNote",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "body": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4000
+                  },
+                  "pinned": {
+                    "default": false,
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "body"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          },
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "MFA_REQUIRED · CSRF_FAILED · NO_SUPPORT_GRANT"
+          }
+        },
+        "security": [
+          {
+            "platform-session": []
+          },
+          {
+            "platform-csrf": []
+          }
+        ],
+        "tags": [
+          "platform"
+        ]
+      }
+    },
+    "/api/v1/platform/clinics/{id}/notes/{noteId}": {
+      "patch": {
+        "operationId": "PlatformController_pinNote",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "noteId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "pinned": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "pinned"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "MFA_REQUIRED · CSRF_FAILED · NO_SUPPORT_GRANT"
+          }
+        },
+        "security": [
+          {
+            "platform-session": []
+          },
+          {
+            "platform-csrf": []
+          }
+        ],
+        "tags": [
+          "platform"
+        ]
+      },
+      "delete": {
+        "operationId": "PlatformController_deleteNote",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "noteId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "MFA_REQUIRED · CSRF_FAILED · NO_SUPPORT_GRANT"
+          }
+        },
+        "security": [
+          {
+            "platform-session": []
+          },
+          {
+            "platform-csrf": []
+          }
+        ],
+        "tags": [
+          "platform"
+        ]
+      }
+    },
+    "/api/v1/platform/clinics/{id}/members/{membershipId}/{action}": {
+      "post": {
+        "operationId": "PlatformController_memberAction",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "membershipId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "action",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "MFA_REQUIRED · CSRF_FAILED · NO_SUPPORT_GRANT"
+          }
+        },
+        "security": [
+          {
+            "platform-session": []
+          },
+          {
+            "platform-csrf": []
+          }
+        ],
+        "tags": [
+          "platform"
+        ]
+      }
+    },
+    "/api/v1/platform/announcements": {
+      "get": {
+        "operationId": "PlatformController_announcements",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "MFA_REQUIRED · CSRF_FAILED · NO_SUPPORT_GRANT"
+          }
+        },
+        "security": [
+          {
+            "platform-session": []
+          },
+          {
+            "platform-csrf": []
+          }
+        ],
+        "tags": [
+          "platform"
+        ]
+      },
+      "post": {
+        "operationId": "PlatformController_createAnnouncement",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 120
+                  },
+                  "body": {
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  "level": {
+                    "default": "info",
+                    "type": "string",
+                    "enum": [
+                      "info",
+                      "warning",
+                      "maintenance"
+                    ]
+                  },
+                  "clinicIds": {
+                    "nullable": true,
+                    "minItems": 1,
+                    "maxItems": 500,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    }
+                  },
+                  "startsAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                  },
+                  "endsAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                  }
+                },
+                "required": [
+                  "title"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          },
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "MFA_REQUIRED · CSRF_FAILED · NO_SUPPORT_GRANT"
+          }
+        },
+        "security": [
+          {
+            "platform-session": []
+          },
+          {
+            "platform-csrf": []
+          }
+        ],
+        "tags": [
+          "platform"
+        ]
+      }
+    },
+    "/api/v1/platform/announcements/{id}/end": {
+      "post": {
+        "operationId": "PlatformController_endAnnouncement",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "MFA_REQUIRED · CSRF_FAILED · NO_SUPPORT_GRANT"
+          }
+        },
+        "security": [
+          {
+            "platform-session": []
+          },
+          {
+            "platform-csrf": []
+          }
+        ],
+        "tags": [
+          "platform"
+        ]
+      }
+    },
+    "/api/v1/platform/system": {
+      "get": {
+        "operationId": "PlatformController_system",
+        "parameters": [],
         "responses": {
           "200": {
             "description": ""
@@ -6255,6 +7607,32 @@
         "tags": [
           "platform"
         ]
+      }
+    },
+    "/api/v1/announcements": {
+      "get": {
+        "operationId": "AnnouncementsController_list",
+        "parameters": [],
+        "responses": {
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "PERMISSION_DENIED · MFA_REQUIRED · CLINIC_NOT_SELECTED · CLINIC_SUSPENDED · CSRF_FAILED"
+          }
+        },
+        "security": [
+          {
+            "clinic-session": []
+          },
+          {
+            "csrf": []
+          }
+        ],
+        "tags": [
+          "announcements"
+        ],
+        "x-required-permission": "clinic.read"
       }
     },
     "/api/v1/health": {

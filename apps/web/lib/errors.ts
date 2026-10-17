@@ -44,6 +44,13 @@ const MESSAGES: Record<string, string> = {
   FUTURE_DATE: "İleri tarihli tahsilat girilemez.",
   PAYMENT_CANCELLED: "Bu hareket zaten iptal edilmiş.",
   SCHEDULE_EXISTS: "Hastanın zaten bir taksit planı var; önce onu kaldırın.",
+  FEATURE_DISABLED: "Bu bölüm hesabınızda kullanıma kapalı. Açılması için bizimle iletişime geçin.",
+  PLATFORM_ROLE: "Bu işlem için platform yetkiniz yok.",
+  TOTP_NOT_ENABLED: "Bu kullanıcının iki adımlı doğrulaması zaten kapalı.",
+  MEMBER_INACTIVE: "Pasif bir üye klinik sahibi yapılamaz.",
+  ALREADY_OWNER: "Bu kullanıcı zaten klinik sahibi.",
+  ANNOUNCEMENT_ENDS_IN_PAST: "Bitiş zamanı geçmişte olamaz.",
+  ANNOUNCEMENT_PERIOD: "Bitiş zamanı başlangıçtan sonra olmalı.",
   ASSISTANT_DISABLED: "AI asistan bu klinikte kapalı. Klinik ayarlarından açılabilir.",
   ASSISTANT_UNAVAILABLE: "AI asistan şu an kullanılamıyor (sunucuda model tanımlı değil).",
   ASSISTANT_QUOTA:
@@ -51,6 +58,12 @@ const MESSAGES: Record<string, string> = {
   ASSISTANT_ERROR: "Asistan cevap veremedi. Biraz sonra tekrar deneyin.",
   ASSISTANT_INVALID_MESSAGES: "Sohbet geçmişi okunamadı. Yeni bir sohbet başlatın.",
   ASSISTANT_RANGE: "Tarih aralığı çok uzun; en fazla bir aylık randevu listelenebilir.",
+  UPLOAD_MISSING: "Dosya yüklenemedi. Bağlantınızı kontrol edip tekrar deneyin.",
+  UPLOAD_SIZE_MISMATCH: "Yüklenen dosya beklenenden farklı. Tekrar deneyin.",
+  FILE_TOO_LARGE: "Dosya çok büyük (en fazla 100 MB).",
+  CONTENT_TYPE_MISMATCH: "Dosya türü değişti. Tekrar seçip yükleyin.",
+  STORAGE_URL_INVALID: "Bağlantının süresi doldu. Sayfayı yenileyin.",
+  THUMBNAIL_NOT_IMAGE: "Önizleme yalnız resimler için yapılır.",
   HTTP_429: "Çok fazla deneme yaptınız. Biraz bekleyip tekrar deneyin.",
 }
 

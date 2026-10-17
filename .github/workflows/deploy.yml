@@ -40,6 +40,7 @@ jobs:
       LOG_GROUP: ${{ vars.LOG_GROUP }}
       APP_HOST: ${{ vars.APP_HOST }}
       ADMIN_HOST: ${{ vars.ADMIN_HOST }}
+      FILES_BUCKET: ${{ vars.FILES_BUCKET }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/kamal-setup
@@ -75,6 +76,7 @@ jobs:
       LOG_GROUP: ${{ vars.LOG_GROUP }}
       APP_HOST: ${{ vars.APP_HOST }}
       ADMIN_HOST: ${{ vars.ADMIN_HOST }}
+      FILES_BUCKET: ${{ vars.FILES_BUCKET }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/kamal-setup
@@ -110,6 +112,7 @@ jobs:
       LOG_GROUP: ${{ vars.LOG_GROUP }}
       APP_HOST: ${{ vars.APP_HOST }}
       ADMIN_HOST: ${{ vars.ADMIN_HOST }}
+      FILES_BUCKET: ${{ vars.FILES_BUCKET }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/kamal-setup

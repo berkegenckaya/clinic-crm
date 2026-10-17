@@ -20,6 +20,7 @@ import { eq } from "drizzle-orm"
 import { createHmac } from "node:crypto"
 import {
   assistantMessageMetadataSchema as messageMetadataSchema,
+  FEATURE_PERMISSIONS,
   type AssistantBriefing,
   type AssistantContext,
   type AssistantPatientSummary,
@@ -32,6 +33,7 @@ import { ENV, type Env } from "../config/env.js"
 import { DbService } from "../db/db.service.js"
 import { AuditService } from "../audit/audit.service.js"
 import { today } from "../finance/finance.service.js"
+import { ClinicAccountService } from "../platform/clinic-account.service.js"
 import { AssistantInsights } from "./assistant.insights.js"
 import { AssistantUsage } from "./assistant.usage.js"
 import { APPROVAL_TOOLS, AssistantToolError, AssistantTools } from "./assistant.tools.js"
@@ -156,6 +158,7 @@ export class AssistantService {
     private readonly tools: AssistantTools,
     private readonly insights: AssistantInsights,
     private readonly usage: AssistantUsage,
+    private readonly accounts: ClinicAccountService,
   ) {
     const openai = env.OPENAI_API_KEY ? createOpenAI({ apiKey: env.OPENAI_API_KEY }) : null
     this.model = openai?.(env.ASSISTANT_MODEL) ?? null
@@ -169,6 +172,7 @@ export class AssistantService {
     const clinic = await this.clinic(actor)
     return {
       enabled: !!clinic.settings.aiAssistant,
+      allowed: clinic.allowed,
       configured: !!this.model,
       usage: await this.usage.summary(actor.clinicId, month(clinic.timezone)),
     }
@@ -178,11 +182,12 @@ export class AssistantService {
   async chat(actor: ClinicScopedActor, input: { messages: unknown[] }, abortSignal: AbortSignal) {
     const clinic = await this.clinic(actor)
     if (!this.model) throw new ServiceUnavailableException({ code: "ASSISTANT_UNAVAILABLE" })
+    if (!clinic.allowed) throw forbidden("FEATURE_DISABLED")
     if (!clinic.settings.aiAssistant) throw forbidden("ASSISTANT_DISABLED")
     await this.usage.assertAllowed(actor.clinicId, month(clinic.timezone))
 
     const timeZone = clinic.timezone
-    const tools = this.tools.build(actor, timeZone)
+    const tools = this.tools.build(actor, timeZone, clinic.blocked)
     const history = await validateUIMessages({
       messages: input.messages,
       tools,
@@ -261,6 +266,7 @@ export class AssistantService {
   ): Promise<AssistantPatientSummary> {
     const clinic = await this.clinic(actor)
     if (!this.lightModel) throw new ServiceUnavailableException({ code: "ASSISTANT_UNAVAILABLE" })
+    if (!clinic.allowed) throw forbidden("FEATURE_DISABLED")
     if (!clinic.settings.aiAssistant) throw forbidden("ASSISTANT_DISABLED")
     await this.usage.assertAllowed(actor.clinicId, month(clinic.timezone))
 
@@ -297,6 +303,7 @@ export class AssistantService {
     }
   }
 
+  /** Clinic settings plus what the platform switched off (K-034). */
   private async clinic(actor: ClinicScopedActor) {
     const [c] = await this.db.tx(actor, (tx) =>
       tx
@@ -304,6 +311,12 @@ export class AssistantService {
         .from(clinics)
         .where(eq(clinics.id, actor.clinicId)),
     )
-    return c!
+    const { disabledFeatures } = await this.accounts.get(actor.clinicId)
+    return {
+      ...c!,
+      allowed: !disabledFeatures.includes("assistant"),
+      /** Permissions of switched-off modules: their tools are not offered. */
+      blocked: new Set<string>(disabledFeatures.flatMap((f) => FEATURE_PERMISSIONS[f])),
+    }
   }
 }

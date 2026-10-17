@@ -15,7 +15,9 @@ Durum: ✅ bitti · 🔄 sürüyor · ⏳ sırada · 💤 sonra. Tam faz planı:
 - ✅ Dockerfile (trixie, npm'siz, RDS CA), Trivy
 - ✅ Kamal, Terraform, GitHub Actions, restore drill
 - ✅ Klinik paneli (K-018): gösterge paneli, hastalar (liste/kart/düzenle/sil), ekip + davet, şube/ünit, klinik ayarları + destek erişimi + kayıt geçmişi, güvenlik (2FA)
-- ⏳ Super Admin paneli (web) — API hazır
+- ✅ Super Admin paneli (K-033): `/admin` — genel bakış, klinikler (detay, deneme uzat, askıya al), destek erişimi (salt okuma), kayıt izi
+- ✅ Super Admin operasyonları (K-034): modül kapatma, klinik başına AI kotası + aylık ek, etiket + iç notlar, kullanıcı desteği (şifre sıfırlama, kilit, 2FA, oturum, sahiplik devri), duyurular, başlangıç hunisi + takılan klinikler, sistem sağlığı
+- 💤 Super Admin: platform ekibi yönetimi (ekle/pasifleştir/rol), abonelik/faturalama (F6), kimliğe bürünme, KVKK veri dışa aktarma/hesap kapatma, 5xx sayacını Valkey'e taşıma (çok örnek)
 - ⏳ İlk AWS kurulumu + ilk deploy (kullanıcı hesapları)
 - ✅ Kurulum kontrol listesi (gösterge panelinde)
 
@@ -46,7 +48,10 @@ Durum: ✅ bitti · 🔄 sürüyor · ⏳ sırada · 💤 sonra. Tam faz planı:
 - ✅ Dışa aktarma (K-022): teklif / tedavi geçmişi / hasta dosyası yazdırma sayfaları (PDF), Tedaviler/Hastalar/Randevular CSV, audit
 - ✅ Hasta kartı "Bilgiler" özeti (anamnez, tedavi, randevu kartları); Tedaviler sayfası hastaya göre gruplu + filtreler (K-023)
 - ✅ README + `pnpm local:setup` (lokal deneme kurulumu)
-- ⏳ Dosya/röntgen (S3 presigned; lokal MinIO veya disk), içe aktarma
+- ✅ Dosya/röntgen (K-035): hasta kartında Dosyalar sekmesi, S3 presigned (lokalde disk), önizleme, görüntüleyici
+- ✅ Rakipten içe aktarma (K-036): hasta + randevu, Excel/CSV, sütun eşleştirme, kontrol (dry run), tekrar etmez
+- 💤 Dosya: DICOM görüntüleme, odontogramda dişe tıklayınca dosyaları, sunucuda küçük resim, klinik başına depolama kotası
+- 💤 İçe aktarma: tedavi geçmişi ve bakiye aktarımı, eski `.xls`
 - 💤 Tedaviler: sunucu tarafı arama/sayfalama (şu an en çok 500 kalem istemcide filtrelenir); sunucuda PDF + e-posta/WhatsApp ile teklif gönderme (F3); klinik logosu PDF başlığında
 - ✅ Panel kabuğu Suspense içinde (`app/(panel)/layout.tsx`): Next 16 "usePathname() outside of Suspense" uyarısı giderildi
 

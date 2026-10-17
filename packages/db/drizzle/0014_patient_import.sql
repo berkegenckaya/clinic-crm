@@ -1,0 +1,2 @@
+ALTER TABLE "app"."patients" ADD COLUMN "external_ref" text;--> statement-breakpoint
+CREATE UNIQUE INDEX "patients_clinic_id_external_ref_key" ON "app"."patients" USING btree ("clinic_id","external_ref") WHERE external_ref is not null and deleted_at is null;

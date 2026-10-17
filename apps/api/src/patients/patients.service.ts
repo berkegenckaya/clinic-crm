@@ -9,7 +9,7 @@ import { isUniqueViolation } from "../common/pg-error.js"
 import { normalizePhone } from "../common/phone.js"
 import { ENV, type Env } from "../config/env.js"
 import { AuditService } from "../audit/audit.service.js"
-import { DbService } from "../db/db.service.js"
+import { DbService, type Tx } from "../db/db.service.js"
 
 /** Columns returned to clients. The national id is never sent back, only a mask. */
 const publicColumns = {
@@ -57,45 +57,106 @@ export class PatientsService {
   }
 
   create(actor: ClinicScopedActor, input: PatientInput) {
-    return this.db.tx(actor, async (tx) => {
-      const now = new Date()
-      const fileNo = await tx.execute<{ n: string }>(
-        sql`select app.next_counter(${actor.clinicId}::uuid, 'patient_file_no') as n`,
-      )
-      const [p] = await tx
-        .insert(patients)
-        .values({
-          clinicId: actor.clinicId,
-          fileNo: Number(fileNo.rows[0]!.n),
-          firstName: input.firstName,
-          lastName: input.lastName,
-          phoneE164: normalizePhone(input.phone),
-          email: input.email,
-          birthDate: input.birthDate,
-          gender: input.gender,
-          ...this.nationalId(input.nationalId),
-          address: input.address,
-          source: input.source,
-          referredBy: input.referredBy,
-          notes: input.notes,
-          kvkkConsentAt: input.kvkkConsent ? now : null,
-          marketingConsentAt: input.marketingConsent ? now : null,
-          createdBy: actor.userId,
-        })
-        .returning(publicColumns)
-        .catch((e: unknown) => {
-          if (isUniqueViolation(e, "patients_clinic_id_national_id_hash_key"))
-            throw conflict("NATIONAL_ID_EXISTS")
-          throw e
-        })
-      await this.audit.record(tx, actor, {
-        action: "patient.create",
-        entityType: "patient",
-        entityId: p!.id,
-        patientId: p!.id,
+    return this.db.tx(actor, (tx) => this.insert(tx, actor, input))
+  }
+
+  /** Shared by create and the import (K-036), inside the caller's transaction. */
+  async insert(
+    tx: Tx,
+    actor: ClinicScopedActor,
+    input: PatientInput & { externalRef?: string },
+    imported = false,
+  ) {
+    const now = new Date()
+    const fileNo = await tx.execute<{ n: string }>(
+      sql`select app.next_counter(${actor.clinicId}::uuid, 'patient_file_no') as n`,
+    )
+    const [p] = await tx
+      .insert(patients)
+      .values({
+        clinicId: actor.clinicId,
+        fileNo: Number(fileNo.rows[0]!.n),
+        firstName: input.firstName,
+        lastName: input.lastName,
+        phoneE164: normalizePhone(input.phone),
+        email: input.email,
+        birthDate: input.birthDate,
+        gender: input.gender,
+        ...this.nationalId(input.nationalId),
+        address: input.address,
+        source: input.source,
+        referredBy: input.referredBy,
+        notes: input.notes,
+        externalRef: input.externalRef,
+        kvkkConsentAt: input.kvkkConsent ? now : null,
+        marketingConsentAt: input.marketingConsent ? now : null,
+        createdBy: actor.userId,
       })
-      return p!
+      .returning(publicColumns)
+      .catch((e: unknown) => {
+        if (isUniqueViolation(e, "patients_clinic_id_national_id_hash_key"))
+          throw conflict("NATIONAL_ID_EXISTS")
+        throw e
+      })
+    await this.audit.record(tx, actor, {
+      action: "patient.create",
+      entityType: "patient",
+      entityId: p!.id,
+      patientId: p!.id,
+      ...(imported ? { meta: { imported: true } } : {}),
     })
+    return p!
+  }
+
+  /**
+   * An existing patient the import row describes (K-036): same old-program
+   * number, same TC kimlik no, or same phone and name. Returns what matched.
+   */
+  async findExisting(
+    tx: Tx,
+    row: {
+      externalRef?: string
+      nationalId?: string
+      phoneE164?: string | null
+      firstName?: string
+      lastName?: string
+    },
+  ): Promise<{ id: string; by: "ref" | "national_id" | "phone_name" | "phone" | "name" } | null> {
+    const alive = isNull(patients.deletedAt)
+    if (row.externalRef) {
+      const [p] = await tx
+        .select({ id: patients.id })
+        .from(patients)
+        .where(and(alive, eq(patients.externalRef, row.externalRef)))
+      if (p) return { id: p.id, by: "ref" }
+    }
+    if (row.nationalId) {
+      const [p] = await tx
+        .select({ id: patients.id })
+        .from(patients)
+        .where(and(alive, eq(patients.nationalIdHash, hmac(this.lookupKey, row.nationalId))))
+      if (p) return { id: p.id, by: "national_id" }
+    }
+    const name =
+      row.firstName && row.lastName
+        ? sql`app.normalize_search(${patients.firstName} || ' ' || ${patients.lastName}) = app.normalize_search(${`${row.firstName} ${row.lastName}`})`
+        : undefined
+    if (row.phoneE164) {
+      const matches = await tx
+        .select({ id: patients.id, sameName: name ?? sql<boolean>`false` })
+        .from(patients)
+        .where(and(alive, eq(patients.phoneE164, row.phoneE164)))
+      const same = matches.find((m) => m.sameName)
+      if (same) return { id: same.id, by: "phone_name" }
+      // Appointments only send a phone: one patient with it is a match.
+      if (!name && matches.length === 1) return { id: matches[0]!.id, by: "phone" }
+      return null
+    }
+    if (name) {
+      const matches = await tx.select({ id: patients.id }).from(patients).where(and(alive, name))
+      if (matches.length === 1) return { id: matches[0]!.id, by: "name" }
+    }
+    return null
   }
 
   /**

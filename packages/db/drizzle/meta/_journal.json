@@ -85,6 +85,27 @@
       "when": 1792164224380,
       "tag": "0011_messaging",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1792277041825,
+      "tag": "0012_platform_ops",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1792279338768,
+      "tag": "0013_patient_files",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1792280111247,
+      "tag": "0014_patient_import",
+      "breakpoints": true
     }
   ]
 }

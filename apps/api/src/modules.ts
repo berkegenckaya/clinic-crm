@@ -19,6 +19,11 @@ import { CatalogService } from "./clinical/catalog.service.js"
 import { ClinicalService } from "./clinical/clinical.service.js"
 import { AuditService } from "./audit/audit.service.js"
 import { ENV, type Env } from "./config/env.js"
+import { FilesController, StorageController } from "./files/files.controller.js"
+import { FilesService } from "./files/files.service.js"
+import { StorageService } from "./files/storage.service.js"
+import { ImportsController } from "./imports/imports.controller.js"
+import { ImportsService } from "./imports/imports.service.js"
 import { FinanceController } from "./finance/finance.controller.js"
 import { FinanceService } from "./finance/finance.service.js"
 import { NotificationsController } from "./notifications/notifications.controller.js"
@@ -44,8 +49,14 @@ import { ReportsService } from "./reports/reports.service.js"
 import { PatientsController } from "./patients/patients.controller.js"
 import { PatientsService } from "./patients/patients.service.js"
 import { PlatformAuthService } from "./platform/platform-auth.service.js"
-import { PlatformAuthController, PlatformController } from "./platform/platform.controller.js"
+import {
+  AnnouncementsController,
+  PlatformAuthController,
+  PlatformController,
+} from "./platform/platform.controller.js"
+import { PlatformOpsService } from "./platform/platform-ops.service.js"
 import { PlatformService } from "./platform/platform.service.js"
+import { ClinicAccountService } from "./platform/clinic-account.service.js"
 import { TenancyController } from "./tenancy/tenancy.controller.js"
 import { TenancyService } from "./tenancy/tenancy.service.js"
 import { ValkeyService } from "./valkey/valkey.service.js"
@@ -55,7 +66,14 @@ import { ValkeyService } from "./valkey/valkey.service.js"
 @Module({})
 class CoreModule {
   static forRoot(env: Env): DynamicModule {
-    const providers = [{ provide: ENV, useValue: env }, DbService, ValkeyService, AuditService]
+    const providers = [
+      { provide: ENV, useValue: env },
+      DbService,
+      ValkeyService,
+      AuditService,
+      // Read by the guard on every clinic request (K-034).
+      ClinicAccountService,
+    ]
     return { module: CoreModule, providers, exports: providers }
   }
 }
@@ -91,11 +109,19 @@ class PatientsModule {}
 
 @Module({
   imports: [IdentityModule, PatientsModule],
-  controllers: [PlatformAuthController, PlatformController],
-  providers: [PlatformAuthService, PlatformService],
+  controllers: [PlatformAuthController, PlatformController, AnnouncementsController],
+  // AssistantUsage only reads Valkey counters (AI usage per clinic).
+  providers: [PlatformAuthService, PlatformService, PlatformOpsService, AssistantUsage],
   exports: [PlatformAuthService],
 })
 export class PlatformModule {}
+
+@Module({
+  controllers: [FilesController, StorageController],
+  providers: [FilesService, StorageService],
+  exports: [FilesService, StorageService],
+})
+class FilesModule {}
 
 @Module({
   controllers: [AppointmentsController],
@@ -103,6 +129,13 @@ export class PlatformModule {}
   exports: [AppointmentsService],
 })
 class AppointmentsModule {}
+
+@Module({
+  imports: [PatientsModule, AppointmentsModule],
+  controllers: [ImportsController],
+  providers: [ImportsService],
+})
+class ImportsModule {}
 
 @Module({
   controllers: [FinanceController],
@@ -189,7 +222,9 @@ export class AppModule {
         IdentityModule,
         TenancyModule,
         PatientsModule,
+        FilesModule,
         AppointmentsModule,
+        ImportsModule,
         ClinicalModule,
         FinanceModule,
         NotificationsModule,

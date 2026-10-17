@@ -19,6 +19,7 @@ import { AnamnesisAlerts, PatientAnamnesis } from "@/components/anamnesis/patien
 import { PatientSummaryCard } from "@/components/assistant/patient-summary"
 import { AuditList } from "@/components/audit-list"
 import { AccountOverview, BalanceBadge, PatientAccount } from "@/components/finance/patient-account"
+import { PatientFiles } from "@/components/files/patient-files"
 import { PatientAppointments } from "@/components/patient-appointments"
 import { PatientForm, patientDefaults } from "@/components/patient-form"
 import {
@@ -241,12 +242,13 @@ export function PatientDetail() {
       </div>
 
       <Tabs value={tab} onValueChange={setTab}>
-        {/* Six tabs do not fit a phone: the strip scrolls instead of the page. */}
+        {/* Seven tabs do not fit a phone: the strip scrolls instead of the page. */}
         <div className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
           <TabsList>
             <TabsTrigger value="info">Bilgiler</TabsTrigger>
             {canClinical ? <TabsTrigger value="anamnesis">Anamnez</TabsTrigger> : null}
             {canClinical ? <TabsTrigger value="treatment">Tedavi</TabsTrigger> : null}
+            {canClinical ? <TabsTrigger value="files">Dosyalar</TabsTrigger> : null}
             {canAppointments ? <TabsTrigger value="appointments">Randevular</TabsTrigger> : null}
             {canFinance ? <TabsTrigger value="finance">Finans</TabsTrigger> : null}
             {canAudit ? <TabsTrigger value="history">İşlem geçmişi</TabsTrigger> : null}
@@ -334,6 +336,11 @@ export function PatientDetail() {
         {canClinical ? (
           <TabsContent value="treatment" className="mt-4">
             <PatientTreatment patientId={p.id} />
+          </TabsContent>
+        ) : null}
+        {canClinical ? (
+          <TabsContent value="files" className="mt-4">
+            <PatientFiles patientId={p.id} />
           </TabsContent>
         ) : null}
         {canAppointments ? (

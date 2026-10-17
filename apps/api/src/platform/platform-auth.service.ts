@@ -1,3 +1,4 @@
+import type { PlatformRole } from "@clinic/contracts"
 import { Injectable } from "@nestjs/common"
 import { eq } from "drizzle-orm"
 import type { LoginInput } from "@clinic/contracts"
@@ -141,12 +142,17 @@ export class PlatformAuthService {
   }
 
   /** Used by the create-platform-admin script; there is no API to create platform admins. */
-  async createAdmin(email: string, fullName: string, password: string): Promise<string> {
+  async createAdmin(
+    email: string,
+    fullName: string,
+    password: string,
+    role: PlatformRole = "owner",
+  ): Promise<string> {
     const passwordHash = await this.passwords.hash(password)
     const [a] = await this.db.tx(anonymous(), (tx) =>
       tx
         .insert(platformAdmins)
-        .values({ email: email.toLowerCase(), fullName, passwordHash, role: "owner" })
+        .values({ email: email.toLowerCase(), fullName, passwordHash, role })
         .returning({ id: platformAdmins.id }),
     )
     return a!.id

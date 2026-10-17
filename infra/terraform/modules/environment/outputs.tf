@@ -16,6 +16,7 @@ output "log_group" {
 }
 
 output "files_bucket" {
+  description = "GitHub Environment variable FILES_BUCKET"
   value = aws_s3_bucket.files.bucket
 }
 

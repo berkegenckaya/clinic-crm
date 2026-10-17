@@ -1,6 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common"
 import { and, eq, gt, isNull } from "drizzle-orm"
 import {
+  FEATURE_PERMISSIONS,
   hasPermission,
   MFA_REQUIRED_ROLES,
   PERMISSIONS,
@@ -16,6 +17,7 @@ import { ENV, type Env } from "../config/env.js"
 import { AuditService } from "../audit/audit.service.js"
 import { CatalogService } from "../clinical/catalog.service.js"
 import { DbService, newId, setClinicContext } from "../db/db.service.js"
+import { ClinicAccountService } from "../platform/clinic-account.service.js"
 import { MailService } from "./mail.service.js"
 import { MembershipService } from "./membership.service.js"
 import { LOCK_MINUTES, MAX_FAILED_LOGINS, PasswordService } from "./password.service.js"
@@ -42,6 +44,7 @@ export class AuthService {
     private readonly memberships: MembershipService,
     private readonly mail: MailService,
     private readonly audit: AuditService,
+    private readonly accounts: ClinicAccountService,
   ) {}
 
   /** Creates user + clinic (trial) + main branch + owner membership in one transaction. */
@@ -156,6 +159,10 @@ export class AuthService {
   }
 
   async me(actor: ClinicActor) {
+    const account = actor.clinicId ? await this.accounts.get(actor.clinicId) : null
+    const blocked = new Set(
+      (account?.disabledFeatures ?? []).flatMap((f) => FEATURE_PERMISSIONS[f] as string[]),
+    )
     return this.db.tx(actor, async (tx) => {
       const [u] = await tx.select().from(users).where(eq(users.id, actor.userId))
       const list = await tx
@@ -181,7 +188,11 @@ export class AuthService {
         clinics: list,
         currentClinicId: current?.clinicId ?? null,
         role: role ?? null,
-        permissions: role ? PERMISSIONS.filter((p) => hasPermission(role, p)) : [],
+        // Permissions of switched-off modules are left out, so the panel hides them.
+        permissions: role
+          ? PERMISSIONS.filter((p) => hasPermission(role, p) && !blocked.has(p))
+          : [],
+        disabledFeatures: account?.disabledFeatures ?? [],
         mfaVerified: actor.mfa,
         mfaRequired: !!role && MFA_REQUIRED_ROLES.has(role) && !actor.mfa,
       }
@@ -230,6 +241,12 @@ export class AuthService {
       tx.select({ id: users.id, email: users.email }).from(users).where(eq(users.email, email)),
     )
     if (user) await this.sendEmailToken(user.id, user.email, "reset_password")
+  }
+
+  /** Platform support (K-034): sends the same reset link the user would request. */
+  async sendPasswordReset(userId: string): Promise<void> {
+    const u = await this.findUser(userId)
+    if (u) await this.sendEmailToken(u.id, u.email, "reset_password")
   }
 
   async resetPassword(token: string, password: string, meta: ClientMeta): Promise<void> {

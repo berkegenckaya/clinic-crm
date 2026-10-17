@@ -9,9 +9,12 @@ import { NextResponse, type NextRequest } from "next/server"
  * present even when the 15-minute access cookie has expired.
  */
 export function proxy(request: NextRequest) {
-  if (!request.cookies.has("csrf")) {
+  // The Super Admin panel has its own realm and cookie (`pcsrf`, K-007).
+  const admin = request.nextUrl.pathname.startsWith("/admin")
+  if (admin && request.nextUrl.pathname === "/admin/login") return NextResponse.next()
+  if (!request.cookies.has(admin ? "pcsrf" : "csrf")) {
     const url = request.nextUrl.clone()
-    url.pathname = "/login"
+    url.pathname = admin ? "/admin/login" : "/login"
     url.search = `?next=${encodeURIComponent(request.nextUrl.pathname + request.nextUrl.search)}`
     return NextResponse.redirect(url)
   }
@@ -30,5 +33,7 @@ export const config = {
     "/security/:path*",
     "/select-clinic",
     "/two-factor",
+    "/admin",
+    "/admin/:path*",
   ],
 }

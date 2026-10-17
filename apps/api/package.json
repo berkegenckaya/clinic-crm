@@ -11,11 +11,13 @@
     "lint": "eslint src test",
     "test": "vitest run --project unit",
     "test:int": "vitest run --project integration",
-    "platform-admin:create": "node dist/scripts/create-platform-admin.js",
+    "platform-admin:create": "node --env-file-if-exists=.env dist/scripts/create-platform-admin.js",
     "openapi": "node dist/scripts/export-openapi.js"
   },
   "dependencies": {
     "@ai-sdk/openai": "4.0.94",
+    "@aws-sdk/client-s3": "^3.1152.0",
+    "@aws-sdk/s3-request-presigner": "^3.1152.0",
     "@clinic/contracts": "workspace:*",
     "@clinic/db": "workspace:*",
     "@fastify/cookie": "^11.1.3",

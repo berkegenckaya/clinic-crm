@@ -15,3 +15,4 @@ infra/terraform/**/*.tfvars
 infra/terraform/backend.hcl
 test-results/
 playwright-report/
+.storage/

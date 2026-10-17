@@ -1,6 +1,14 @@
 import type { NestFastifyApplication } from "@nestjs/platform-fastify"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
-import { Client, createPlatformAdmin, PASSWORD, signupOwner, startApp, totp } from "./helpers.js"
+import {
+  Client,
+  createPlatformAdmin,
+  PASSWORD,
+  platformLogin,
+  signupOwner,
+  startApp,
+  totp,
+} from "./helpers.js"
 
 let app: NestFastifyApplication
 let platform: Client
@@ -98,5 +106,94 @@ describe("support access", () => {
     expect((await platform.get(`/platform/support/${b.clinicId}/patients`)).body.code).toBe(
       "NO_SUPPORT_GRANT",
     )
+  })
+})
+
+describe("admin panel (K-033)", () => {
+  it("overview and clinic detail carry counts and staff, never patients", async () => {
+    const owner = await signupOwner(app, "Panel Klinik")
+    await owner.client.post("/patients", { firstName: "Saklı", lastName: "Kişi" })
+
+    const o = await platform.get("/platform/overview")
+    expect(o.status).toBe(200)
+    expect(o.body.clinics.total).toBeGreaterThanOrEqual(1)
+    expect(o.body.signups).toHaveLength(30)
+    expect(o.body.signups.at(-1).count).toBeGreaterThanOrEqual(1)
+    expect(o.body.activeLast7Days).toBeGreaterThanOrEqual(1)
+
+    const list = (await platform.get("/platform/clinics")).body as { id: string }[]
+    expect(list.find((c) => c.id === owner.clinicId)).toMatchObject({
+      ownerName: expect.any(String),
+      lastActivityAt: expect.any(String),
+    })
+
+    const d = await platform.get(`/platform/clinics/${owner.clinicId}`)
+    expect(d.body).toMatchObject({
+      name: "Panel Klinik",
+      status: "trial",
+      aiAssistant: false,
+      members: [expect.objectContaining({ role: "owner", isActive: true, totpEnabled: true })],
+      ai: expect.objectContaining({ tokens: 0 }),
+    })
+    expect(d.body.events30d).toBeGreaterThan(0)
+    expect(JSON.stringify([o.body, d.body])).not.toContain("Saklı")
+    expect((await platform.get(`/platform/clinics/${crypto.randomUUID()}`)).status).toBe(404)
+  })
+
+  it("extends a trial, audited in the clinic; only owner/billing admins may", async () => {
+    const owner = await signupOwner(app)
+    const day = new Date(Date.now() + 40 * 86_400_000).toISOString().slice(0, 10)
+    const res = await platform.post(`/platform/clinics/${owner.clinicId}/trial`, {
+      trialEndsAt: day,
+    })
+    expect(res.status).toBe(200)
+    expect(res.body.status).toBe("trial")
+    expect(
+      (
+        await platform.post(`/platform/clinics/${owner.clinicId}/trial`, {
+          trialEndsAt: "2020-01-01",
+        })
+      ).body.code,
+    ).toBe("TRIAL_DATE_PAST")
+
+    const audit = (await owner.client.get("/audit")).body as { action: string }[]
+    expect(audit.map((e) => e.action)).toContain("platform.trial_extend")
+
+    const support = await platformLogin(app, "support")
+    expect((await support.get(`/platform/clinics/${owner.clinicId}`)).status).toBe(200)
+    expect(
+      (await support.post(`/platform/clinics/${owner.clinicId}/trial`, { trialEndsAt: day })).body
+        .code,
+    ).toBe("PLATFORM_ROLE")
+    expect(
+      (await support.post(`/platform/clinics/${owner.clinicId}/suspend`, { reason: "deneme" })).body
+        .code,
+    ).toBe("PLATFORM_ROLE")
+  })
+
+  it("lists the audit trail across clinics with names, filters and paging", async () => {
+    const owner = await signupOwner(app, "İz Klinik")
+    await platform.post(`/platform/clinics/${owner.clinicId}/suspend`, { reason: "kontrol" })
+    await platform.post(`/platform/clinics/${owner.clinicId}/unsuspend`)
+
+    const all = await platform.get(`/platform/audit?clinicId=${owner.clinicId}&limit=2`)
+    expect(all.status).toBe(200)
+    expect(all.body.items).toHaveLength(2)
+    expect(all.body.items[0]).toMatchObject({
+      action: "platform.clinic_unsuspend",
+      clinicName: "İz Klinik",
+      actorType: "platform",
+      actorName: "Süper Admin",
+    })
+    const next = await platform.get(
+      `/platform/audit?clinicId=${owner.clinicId}&limit=2&before=${all.body.next}`,
+    )
+    expect(next.body.items[0].id).toBeLessThan(all.body.items[1].id)
+
+    const mine = await platform.get(`/platform/audit?clinicId=${owner.clinicId}&platformOnly=true`)
+    expect(mine.body.items.map((e: { action: string }) => e.action)).toEqual([
+      "platform.clinic_unsuspend",
+      "platform.clinic_suspend",
+    ])
   })
 })

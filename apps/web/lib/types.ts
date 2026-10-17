@@ -1,4 +1,4 @@
-import type { ClinicRole, Permission } from "@clinic/contracts"
+import type { ClinicFeature, ClinicRole, Permission } from "@clinic/contracts"
 
 // Response shapes of the API. Request shapes come from @clinic/contracts;
 // responses are not in the OpenAPI document yet (docs/BACKLOG.md).
@@ -15,6 +15,8 @@ export type Me = {
   currentClinicId: string | null
   role: ClinicRole | null
   permissions: Permission[]
+  /** Modules the platform switched off for the current clinic (K-034). */
+  disabledFeatures: ClinicFeature[]
   mfaVerified: boolean
   mfaRequired: boolean
 }

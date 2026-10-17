@@ -31,6 +31,12 @@ export function dayStart(day: string, timeZone: string): Date {
   return new Date(guess.getTime() - offsetMs(guess, timeZone))
 }
 
+/** A wall-clock time ("YYYY-MM-DDTHH:mm[:ss]") in the clinic's time zone, as an instant. */
+export function localToInstant(local: string, timeZone: string): Date {
+  const guess = new Date(`${local.length === 16 ? `${local}:00` : local}Z`)
+  return new Date(guess.getTime() - offsetMs(guess, timeZone))
+}
+
 export function addDays(day: string, n: number): string {
   const d = new Date(`${day}T12:00:00Z`)
   d.setUTCDate(d.getUTCDate() + n)

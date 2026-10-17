@@ -80,6 +80,8 @@ export function useAssistantStatus() {
   return useQuery({
     queryKey: ["assistant-status"],
     queryFn: () => api.get<AssistantStatus>("/assistant/status"),
+    // Switched off by the platform (K-034) counts as off everywhere in the panel.
+    select: (s) => ({ ...s, enabled: s.enabled && s.allowed }),
     staleTime: 5 * 60_000,
   })
 }

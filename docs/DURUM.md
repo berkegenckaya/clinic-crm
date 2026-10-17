@@ -24,7 +24,7 @@ Hazır olanlar:
 - API: hasta güncellemesinde isteğe bağlı alanlar `null` ile boşaltılabilir (+ test).
 - web lint/typecheck, api typecheck, `test:int` temiz; openapi.json güncel.
 - Lokal demo hesabı: `demo@klinik.test` / `DemoKlinik2026!` (klinik sahibi, ilk girişte 2FA kurulumu).
-- Kullanıcı panele baktı, beğendi. Super Admin web paneli henüz yok.
+- Kullanıcı panele baktı, beğendi. Super Admin paneli K-033 ile eklendi (`/admin`).
 
 ## F1 — Randevu takvimi (K-019) — tamam
 
@@ -77,7 +77,28 @@ Hazır olanlar:
 - KVKK: OpenAI alt işleyen olarak sözleşme/aydınlatmaya eklenmeli (`docs/KVKK.md`).
 - Devamı (aynı gün): sayfa bağlamı, kart satır işlemleri (ara/WhatsApp/tahsilat/randevu, geldi/gelmedi), onaylı randevu + tahsilat (imzalı onay), boş saat arama, sonraki soru önerileri. 71 entegrasyon testi; gerçek modelle uçtan uca doğrulandı. Push edildi (f5e9635).
 
-## Raporlar, Stok, İletişim (K-030, K-031, K-032) — tamam, kullanıcı testi bekliyor
+## F1 — Dosya/röntgen (K-035) + rakipten içe aktarma (K-036) — tamam, kullanıcı testi bekliyor, commit edilmedi
+
+- Migration `0013_patient_files` (mevcut boş `patient_files` genişletildi) ve `0014_patient_import` (`patients.external_ref`); lokal DB'ye uygulandı.
+- **Dosyalar:** hasta kartında "Dosyalar" sekmesi — sürükle-bırak çoklu yükleme, tür tahmini, diş no, çekim tarihi, önizleme küçük resmi, görüntüleyici (yakınlaştır/kaydır/döndür/parlaklık/kontrast/negatif). API `/patients/:id/files`, `/patient-files/:id(/complete|/url)`; S3 (AWS) ya da `apps/api/.storage` (lokal). Kamal için GitHub Environment değişkeni `FILES_BUCKET` gerekecek.
+- **İçe aktarma:** Klinik ayarları → "İçe aktarma": Excel/CSV, sütun eşleştirme, hekim/ünit eşleştirme, "Kontrol et" (sunucuda dry run), satır bazında hata listesi + CSV, tekrar yüklemede çoğaltmaz. API `/imports/patients`, `/imports/appointments`.
+- 107 entegrasyon testi (yeni: `files.int.test.ts`, `imports.int.test.ts`), lint/typecheck/format temiz, openapi.json güncel. Headless tarayıcıda: PNG + PDF yükleme, görüntüleyici, 30 MB yükleme; gerçek .xlsx (Excel tarihleri) ve Windows-1254 CSV ile hasta + randevu aktarımı.
+
+## Super Admin operasyonları (K-034) — tamam, kullanıcı testi bekliyor, commit edilmedi
+
+- Migration `0012_platform_ops` (lokal DB'ye uygulandı). Klinik detayı sekmeli: Genel (hesap, başlangıç adımları, AI kotası, modüller) · Ekip (satır işlemleri) · Notlar · Kayıt izi. Başlıkta etiketler. Yeni sayfalar: Duyurular, Sistem. Genel bakış'a başlangıç hunisi ve takılan klinikler eklendi. Klinik listesinde etiket filtresi var.
+- Klinik paneli: duyuru bandı (kapatılabilir), kapalı modüller menüde görünmez ve API `FEATURE_DISABLED` döner, platform asistanı kapattıysa ayarlarda bilgi notu çıkar.
+- 101 entegrasyon testi (11 yeni: `platform-ops.int.test.ts`), lint/typecheck/format temiz, openapi.json güncel. Headless tarayıcıda: admin girişi + 2FA, genel bakış, sistem, klinik detayında etiket/modül/kota/şifre sıfırlama/not, duyuru oluşturma (seçili klinik), etiket filtresi, yeni klinikle duyuru bandı + kapatma. Duyuru penceresi kısa ekranda taşıyordu, düzeltildi.
+- Abonelik/ödeme bilerek yok (kullanıcı kararı).
+
+## Super Admin paneli (K-033) — tamam, kullanıcı testi bekliyor, commit edilmedi
+
+- `/admin`: Genel bakış · Klinikler (arama, durum filtresi, sayfalı; detayda hesap, kullanım, AI, ekip, kayıt izi; "Denemeyi uzat", "Askıya al / Askıdan çıkar") · Destek erişimi (izinli kliniğin hastaları, salt okuma) · Kayıt izi (platform / klinik işlemleri, klinik filtresi, "Daha fazla").
+- API: `/platform/overview`, `/platform/clinics/:id`, `/platform/clinics/:id/trial`, `/platform/audit`; askıya alma/deneme yalnız platform `owner`/`billing`. Migration yok. 90 entegrasyon testi (3 yeni).
+- Headless tarayıcıda uçtan uca: yönlendirme, giriş + ilk 2FA kurulumu, klinik arama → detay → deneme uzatma (kayıt izine düştü), destek izni → hasta yan paneli, kayıt izi filtreleri, 390px mobil, çıkış. Bulunan 2 hata düzeltildi (`docs/HATALAR.md`).
+- Lokal platform hesabı: `admin@klinik.test` / `PlatformAdmin2026!` (ilk girişte 2FA kurulur).
+
+## Raporlar, Stok, İletişim (K-030, K-031, K-032) — tamam, kullanıcı test etti (2026-10-18)
 
 Kenar çubuğunda "Yakında" menü kalmadı.
 
@@ -89,10 +110,9 @@ Kenar çubuğunda "Yakında" menü kalmadı.
 
 Bekleyen F1 işleri:
 
-1. Dosya/röntgen (S3 presigned; lokal için MinIO veya disk).
+1. ~~Dosya/röntgen~~ (K-035) ve ~~içe aktarma~~ (K-036) yapıldı.
 2. Bulgu düzenleme, köprü aralığı (BACKLOG).
 3. Randevu: süre değiştirme (alt kenardan sürükleme), hatırlatma (F3 SMS), realtime (SSE), hekim `own` kapsamı, klinik saat dilimine göre ızgara.
-4. Rakipten içe aktarma (hasta + randevu, CSV/Excel).
 
 ## F0'da bilerek ertelenenler
 
@@ -109,6 +129,6 @@ Bekleyen F1 işleri:
 
 ## Sıradaki adım
 
-1. Kullanıcı Finans, Bildirimler, AI (K-027..K-029) ve Raporlar/Stok/İletişim'i test etsin. Sıradaki AI işi: sesli komut + muayene diktesi; İletişim'de AI ile boşluk doldurma / tahsilat hatırlatma metni.
-2. F1 kalanları: dosya/röntgen, randevu eklentileri, içe aktarma.
+1. **Kullanıcı kararı (2026-10-18): sıradaki iş F1'in kalanı.** Dosya/röntgen (K-035) ve içe aktarma (K-036) bitti; kullanıcı K-036'dan sonra durmamı istedi, test edip haber verecek. Kalan sıra: randevu eklentileri (süre sürükleme, SSE, hekim `own`, klinik saat dilimi ızgarası) → odontogram devamı. K-033 + K-034 henüz commit edilmedi; commit kullanıcı isteyince yapılır. Kullanıcı kararı (2026-10-18): AWS en sona. Sıradaki aday: dosya/röntgen, rakipten içe aktarma, SES e-posta. Sıradaki AI işi: sesli komut + muayene diktesi; İletişim'de AI ile boşluk doldurma / tahsilat hatırlatma metni.
+2. F1 kalanları: randevu eklentileri, odontogram devamı.
 3. En son: AWS hesapları hazır olunca `docs/KURULUM.md` → bootstrap → global → staging apply → `DEPLOY_ENABLED=true` → ilk deploy (`setup: true`).

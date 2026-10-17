@@ -11,6 +11,7 @@ import {
   PUBLIC,
 } from "../common/decorators.js"
 import { forbidden, unauthorized } from "../common/errors.js"
+import { ClinicAccountService } from "../platform/clinic-account.service.js"
 import { MembershipService } from "./membership.service.js"
 import { SessionsService } from "./sessions.service.js"
 import { COOKIES, TokensService, type Realm } from "./tokens.service.js"
@@ -31,6 +32,7 @@ export class AuthGuard implements CanActivate {
     private readonly tokens: TokensService,
     private readonly sessions: SessionsService,
     private readonly memberships: MembershipService,
+    private readonly accounts: ClinicAccountService,
   ) {}
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
@@ -109,6 +111,9 @@ export class AuthGuard implements CanActivate {
     if (clinicStatus === "suspended" || clinicStatus === "cancelled")
       throw forbidden("CLINIC_SUSPENDED")
     if (!hasPermission(actor.role, permission)) throw forbidden("PERMISSION_DENIED")
+    // Module switched off by the platform for this clinic (K-034).
+    if (await this.accounts.permissionBlocked(actor.clinicId, permission))
+      throw forbidden("FEATURE_DISABLED")
     return true
   }
 }

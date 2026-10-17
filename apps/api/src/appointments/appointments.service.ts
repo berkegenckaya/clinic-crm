@@ -212,6 +212,80 @@ export class AppointmentsService {
     })
   }
 
+  // --- import (K-036) ---------------------------------------------------------
+
+  /** Branch of each usable unit and the usable doctors among the given ids. */
+  async importRefs(tx: Tx, unitIds: string[], doctorIds: string[]) {
+    const us = unitIds.length
+      ? await tx
+          .select({ id: units.id, branchId: units.branchId })
+          .from(units)
+          .where(and(inArray(units.id, unitIds), eq(units.isActive, true)))
+      : []
+    const ds = doctorIds.length
+      ? await tx
+          .select({ id: memberships.id })
+          .from(memberships)
+          .where(
+            and(
+              inArray(memberships.id, doctorIds),
+              eq(memberships.isActive, true),
+              inArray(memberships.role, [...TREATING_ROLES]),
+            ),
+          )
+      : []
+    return {
+      unitBranch: new Map(us.map((u) => [u.id, u.branchId])),
+      doctors: new Set(ds.map((d) => d.id)),
+    }
+  }
+
+  /**
+   * One imported appointment. Overlaps are allowed (history from the old
+   * program); the same patient at the same start counts as already imported.
+   */
+  async insertImported(
+    tx: Tx,
+    actor: ClinicScopedActor,
+    row: {
+      patientId: string
+      branchId: string
+      unitId: string
+      doctorId: string | null
+      startsAt: Date
+      endsAt: Date
+      status: (typeof appointments.$inferInsert)["status"]
+      title?: string
+      notes?: string
+    },
+  ): Promise<{ id: string; duplicate: boolean }> {
+    const [same] = await tx
+      .select({ id: appointments.id })
+      .from(appointments)
+      .where(
+        and(eq(appointments.patientId, row.patientId), eq(appointments.startsAt, row.startsAt)),
+      )
+    if (same) return { id: same.id, duplicate: true }
+    const [a] = await tx
+      .insert(appointments)
+      .values({
+        clinicId: actor.clinicId,
+        ...row,
+        title: row.title || null,
+        notes: row.notes || null,
+        createdBy: actor.userId,
+      })
+      .returning({ id: appointments.id })
+    await this.audit.record(tx, actor, {
+      action: "appointment.create",
+      entityType: "appointment",
+      entityId: a!.id,
+      patientId: row.patientId,
+      meta: { imported: true },
+    })
+    return { id: a!.id, duplicate: false }
+  }
+
   private async unit(tx: Tx, unitId: string) {
     const [u] = await tx
       .select({ id: units.id, branchId: units.branchId, isActive: units.isActive })

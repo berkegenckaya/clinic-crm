@@ -66,9 +66,15 @@ export class AssistantActions {
   ) {}
 
   /** The approved tool, offering only the actions the member's role may do (null: none). */
-  build(actor: ClinicScopedActor, timeZone: string): Tool | null {
+  build(
+    actor: ClinicScopedActor,
+    timeZone: string,
+    blocked: ReadonlySet<string> = new Set(),
+  ): Tool | null {
     const allowed = ASSISTANT_ACTION_NAMES.filter((name) =>
-      ASSISTANT_ACTIONS[name].permissions.every((p) => hasPermission(actor.role, p)),
+      ASSISTANT_ACTIONS[name].permissions.every(
+        (p) => hasPermission(actor.role, p) && !blocked.has(p),
+      ),
     )
     if (!allowed.length) return null
     const list = allowed.map((n) => `- ${n}: ${ASSISTANT_ACTIONS[n].description}`).join("\n")

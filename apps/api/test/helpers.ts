@@ -1,4 +1,7 @@
 import { randomBytes } from "node:crypto"
+import { mkdtempSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import type { NestFastifyApplication } from "@nestjs/platform-fastify"
 import { generate } from "otplib"
 import pg from "pg"
@@ -22,6 +25,7 @@ export async function startApp(
     DATA_ENCRYPTION_KEY: key(),
     LOOKUP_HMAC_KEY: key(),
     COOKIE_SECURE: "false",
+    STORAGE_DIR: mkdtempSync(join(tmpdir(), "clinic-files-")),
     ...overrides,
   })
   const app = await createApp(env)
@@ -143,11 +147,27 @@ export function lastMailToken(app: NestFastifyApplication, to: string): string {
   return token
 }
 
-export async function createPlatformAdmin(app: NestFastifyApplication) {
+export async function createPlatformAdmin(
+  app: NestFastifyApplication,
+  role: "owner" | "support" | "billing" = "owner",
+) {
   const email = uniqueEmail("admin")
   await app
     .select(PlatformModule)
     .get(PlatformAuthService)
-    .createAdmin(email, "Süper Admin", PASSWORD)
+    .createAdmin(email, "Süper Admin", PASSWORD, role)
   return email
+}
+
+/** A platform admin with 2FA enrolled and a fully verified session. */
+export async function platformLogin(
+  app: NestFastifyApplication,
+  role: "owner" | "support" | "billing" = "owner",
+) {
+  const email = await createPlatformAdmin(app, role)
+  const client = new Client(app, "platform")
+  await client.post("/platform/auth/login", { email, password: PASSWORD })
+  const setup = await client.post("/platform/auth/totp/setup")
+  await client.post("/platform/auth/totp/enable", { code: await totp(setup.body.secret) })
+  return client
 }

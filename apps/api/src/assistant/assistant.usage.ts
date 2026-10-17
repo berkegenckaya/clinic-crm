@@ -1,7 +1,7 @@
-import { HttpException, HttpStatus, Inject, Injectable, Logger } from "@nestjs/common"
+import { HttpException, HttpStatus, Injectable, Logger } from "@nestjs/common"
 import type { LanguageModelUsage } from "ai"
 import type { AssistantUsageSummary } from "@clinic/contracts"
-import { ENV, type Env } from "../config/env.js"
+import { ClinicAccountService } from "../platform/clinic-account.service.js"
 import { ValkeyService } from "../valkey/valkey.service.js"
 
 /** Counters are kept a little over a year. */
@@ -28,8 +28,8 @@ export class AssistantUsage {
   private readonly logger = new Logger(AssistantUsage.name)
 
   constructor(
-    @Inject(ENV) private readonly env: Env,
     private readonly valkey: ValkeyService,
+    private readonly accounts: ClinicAccountService,
   ) {}
 
   private key = (clinicId: string, month: string) => `assistant:usage:${clinicId}:${month}`
@@ -41,18 +41,23 @@ export class AssistantUsage {
   }
 
   async summary(clinicId: string, month: string): Promise<AssistantUsageSummary> {
+    const [counts, limit] = await Promise.all([
+      this.counts(clinicId, month),
+      // Own limit or the default, plus this month's bonus (K-034).
+      this.accounts.aiLimit(clinicId, month),
+    ])
+    return { month, ...counts, limit }
+  }
+
+  /** Only the counters (no limit lookup): for totals across many clinics. */
+  async counts(clinicId: string, month: string): Promise<{ tokens: number; requests: number }> {
     let row: Record<string, string> = {}
     try {
       row = await (await this.client()).hgetall(this.key(clinicId, month))
     } catch {
       // Valkey down: report zero rather than block the assistant.
     }
-    return {
-      month,
-      tokens: Number(row.billable ?? 0),
-      requests: Number(row.requests ?? 0),
-      limit: this.env.ASSISTANT_MONTHLY_TOKENS,
-    }
+    return { tokens: Number(row.billable ?? 0), requests: Number(row.requests ?? 0) }
   }
 
   /** Throws ASSISTANT_QUOTA when the clinic used up this month's tokens. */

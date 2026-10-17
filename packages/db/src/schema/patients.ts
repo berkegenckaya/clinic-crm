@@ -40,6 +40,8 @@ export const patients = app.table(
     source: text("source"),
     referredBy: text("referred_by"),
     notes: text("notes"),
+    /** Patient number in the program the clinic moved from (K-036); links imported appointments. */
+    externalRef: text("external_ref"),
     kvkkConsentAt: tstz("kvkk_consent_at"),
     marketingConsentAt: tstz("marketing_consent_at"),
     /** Turkish-aware, accent-free "first last phone" for trigram search. */
@@ -59,6 +61,9 @@ export const patients = app.table(
       .on(t.clinicId, t.nationalIdHash)
       .where(sql`national_id_hash is not null and deleted_at is null`),
     index("patients_clinic_id_phone_idx").on(t.clinicId, t.phoneE164),
+    uniqueIndex("patients_clinic_id_external_ref_key")
+      .on(t.clinicId, t.externalRef)
+      .where(sql`external_ref is not null and deleted_at is null`),
     index("patients_search_text_trgm_idx").using("gin", sql`search_text gin_trgm_ops`),
     check(
       "patients_gender_check",
@@ -91,13 +96,38 @@ export const patientAnamnesis = app.table(
   ],
 )
 
+export const PATIENT_FILE_KINDS = [
+  "xray_panoramic",
+  "xray_periapical",
+  "xray_bitewing",
+  "xray_cephalometric",
+  "cbct",
+  "photo_intraoral",
+  "photo_extraoral",
+  "scan",
+  "document",
+  "consent",
+  "lab",
+  "other",
+] as const
+export type PatientFileKind = (typeof PATIENT_FILE_KINDS)[number]
+/** pending: row created, the browser is still uploading; ready: object confirmed in storage. */
+export type PatientFileStatus = "pending" | "ready"
+
+/**
+ * X-rays, photos and documents of a patient (K-035). The bytes live in object
+ * storage (S3 in AWS, a local folder in development); browsers upload and
+ * download them with short-lived signed URLs. Soft delete: the object is kept
+ * for the legal retention period.
+ */
 export const patientFiles = app.table(
   "patient_files",
   {
     id: id(),
     clinicId: uuid("clinic_id").notNull(),
     patientId: uuid("patient_id").notNull(),
-    kind: text("kind").notNull(),
+    kind: text("kind").$type<PatientFileKind>().notNull(),
+    /** Storage key `clinics/<clinic>/patients/<patient>/<id>`; never built from user input. */
     s3Key: text("s3_key").notNull(),
     fileName: text("file_name").notNull(),
     mimeType: text("mime_type").notNull(),
@@ -107,8 +137,15 @@ export const patientFiles = app.table(
       .notNull()
       .default(sql`'{}'::smallint[]`),
     takenAt: tstz("taken_at"),
+    /** Shown in the list; the original file name when left empty. */
+    title: text("title"),
+    notes: text("notes"),
+    /** Small JPEG preview the browser makes for images (storage key). */
+    thumbKey: text("thumb_key"),
+    status: text("status").$type<PatientFileStatus>().notNull().default("pending"),
     uploadedBy: uuid("uploaded_by").references(() => users.id, { onDelete: "set null" }),
     createdAt: createdAt(),
+    updatedAt: updatedAt(),
     deletedAt: tstz("deleted_at"),
   },
   (t) => [
@@ -118,6 +155,10 @@ export const patientFiles = app.table(
       foreignColumns: [patients.clinicId, patients.id],
     }).onDelete("cascade"),
     index("patient_files_patient_id_idx").on(t.patientId, t.createdAt),
-    check("patient_files_kind_check", sql`${t.kind} in ('xray', 'photo', 'document', 'dicom')`),
+    check(
+      "patient_files_kind_v2_check",
+      sql`${t.kind} in ('xray_panoramic', 'xray_periapical', 'xray_bitewing', 'xray_cephalometric', 'cbct', 'photo_intraoral', 'photo_extraoral', 'scan', 'document', 'consent', 'lab', 'other')`,
+    ),
+    check("patient_files_status_check", sql`${t.status} in ('pending', 'ready')`),
   ],
 )

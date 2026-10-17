@@ -47,6 +47,9 @@ env:
     PORT: 4000
     DATABASE_POOL_MAX: 10
     VALKEY_URL: redis://clinic-api-valkey:6379
+    # Patient files (K-035); credentials come from the instance role.
+    S3_BUCKET: <%= ENV.fetch("FILES_BUCKET") %>
+    AWS_REGION: eu-central-1
   secret:
     - DATABASE_URL
     - JWT_SECRET

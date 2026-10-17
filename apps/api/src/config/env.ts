@@ -36,6 +36,14 @@ const envSchema = z.object({
   ASSISTANT_LIGHT_MODEL: z.string().min(1).default("gpt-5.4-nano"),
   /** Billable tokens per clinic per month (cached input counts 1/10); 0 = no limit. */
   ASSISTANT_MONTHLY_TOKENS: z.coerce.number().int().min(0).default(10_000_000),
+  /** Patient files (K-035): the private bucket in AWS. Without it files go to STORAGE_DIR. */
+  S3_BUCKET: z
+    .string()
+    .optional()
+    .transform((v) => v || undefined),
+  AWS_REGION: z.string().min(1).default("eu-central-1"),
+  /** Local file store for development and tests (relative to the working directory). */
+  STORAGE_DIR: z.string().min(1).default(".storage"),
 })
 
 export type Env = z.infer<typeof envSchema>
@@ -50,6 +58,9 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     const fields = parsed.error.issues.map((i) => i.path.join(".")).join(", ")
     throw new Error(`Invalid environment: ${fields}`)
   }
+  // A local folder is lost on every deploy: never store patient files there in AWS.
+  if (["staging", "production"].includes(parsed.data.NODE_ENV) && !parsed.data.S3_BUCKET)
+    throw new Error("Invalid environment: S3_BUCKET")
   return parsed.data
 }
 

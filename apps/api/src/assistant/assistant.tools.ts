@@ -210,8 +210,14 @@ export class AssistantTools {
     private readonly inventory: InventoryService,
   ) {}
 
-  build(actor: ClinicScopedActor, timeZone: string): ToolSet {
-    const can = (...p: Permission[]) => p.every((x) => hasPermission(actor.role, x))
+  /** `blocked`: permissions of modules the platform switched off for the clinic (K-034). */
+  build(
+    actor: ClinicScopedActor,
+    timeZone: string,
+    blocked: ReadonlySet<string> = new Set(),
+  ): ToolSet {
+    const can = (...p: Permission[]) =>
+      p.every((x) => hasPermission(actor.role, x) && !blocked.has(x))
     const tools: ToolSet = {}
 
     if (can("patients.read"))
@@ -1001,7 +1007,7 @@ export class AssistantTools {
         }),
       })
 
-    const write = this.actions.build(actor, timeZone)
+    const write = this.actions.build(actor, timeZone, blocked)
     if (write) tools.runActions = write
 
     // The model reads API error codes instead of Nest's generic messages.

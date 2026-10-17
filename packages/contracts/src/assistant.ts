@@ -40,6 +40,8 @@ export type AssistantUsageSummary = {
 export type AssistantStatus = {
   /** The clinic turned the assistant on (Klinik ayarları). */
   enabled: boolean
+  /** The platform allows the assistant for this clinic (K-034). */
+  allowed: boolean
   /** The server has a model configured. */
   configured: boolean
   usage: AssistantUsageSummary

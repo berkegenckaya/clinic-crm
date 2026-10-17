@@ -13,7 +13,7 @@ cp apps/api/.env.example apps/api/.env        # anahtarlar: openssl rand -base64
 pnpm --filter @clinic/api dev                 # http://localhost:4000/api/docs
 ```
 
-İlk Super Admin: `PLATFORM_ADMIN_PASSWORD=… pnpm --filter @clinic/api platform-admin:create e@posta "Ad Soyad"`
+İlk Super Admin: `PLATFORM_ADMIN_PASSWORD=… pnpm --filter @clinic/api platform-admin:create e@posta "Ad Soyad"` (lokalde `apps/api/.env` okunur). Giriş: `/admin/login`; ilk girişte 2FA kurulumu istenir.
 
 ### Ortam değişkenleri (API)
 
@@ -36,7 +36,7 @@ pnpm --filter @clinic/api dev                 # http://localhost:4000/api/docs
 3. **Global:** `terraform -chdir=infra/terraform/global init -backend-config=../backend.hcl` → `apply -var github_repo=… -var alert_email=… -var mail_domain=… -var cloudflare_zone_id=…`. SNS onay e-postasını onayla. SES sandbox'tan çıkış başvurusu (AWS konsolu).
 4. **Deploy anahtarı:** `ssh-keygen -t ed25519 -N "" -f deploy_key` — public → tfvars, private → GitHub Environment secret `DEPLOY_SSH_KEY` (staging ve production).
 5. **Staging:** `cp envs/staging/staging.tfvars.example envs/staging/staging.tfvars`, doldur → `terraform -chdir=infra/terraform/envs/staging init -backend-config=../../backend.hcl` → `plan -var-file=staging.tfvars` → **onay** → `apply`.
-6. GitHub Environment `staging` değişkenleri: `terraform output github_environment` (KAMAL_HOST, AWS_DEPLOY_ROLE_ARN, LOG_GROUP, APP_HOST, ADMIN_HOST).
+6. GitHub Environment `staging` değişkenleri: `terraform output github_environment` (KAMAL_HOST, AWS_DEPLOY_ROLE_ARN, LOG_GROUP, APP_HOST, ADMIN_HOST, FILES_BUCKET = `files_bucket` çıktısı).
 7. Repo değişkeni `DEPLOY_ENABLED=true` (Settings → Secrets and variables → Actions → Variables; yokken `main` push'u yalnız CI çalıştırır). İlk deploy: Actions → Deploy → `setup: true`. Sırası: kamal-proxy + accessory'ler (Valkey, staging'de Postgres) → `db-bootstrap.sh` (roller, şema, eklentiler) → migration → deploy → smoke test. `setup` yalnız bir kez; bootstrap tekrar çalışırsa `role already exists` ile durur.
 8. **Production:** 5–7'nin aynısı `envs/production` ile; Environment `production`'a **required reviewer** ekle. `production-ops` Environment'ına `github_ops_environment` çıktısını yaz (restore drill).
 9. Cloudflare: SSL/TLS modu **Full (strict)**, "Always Use HTTPS" açık.

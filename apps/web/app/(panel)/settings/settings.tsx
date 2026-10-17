@@ -23,6 +23,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
+import { ImportWizard } from "@/components/import/import-wizard"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useCan } from "@/hooks/use-me"
 import { api } from "@/lib/api"
@@ -130,6 +131,7 @@ function ClinicForm({ clinic, canEdit }: { clinic: Clinic; canEdit: boolean }) {
 function AssistantSettings({ clinic, canEdit }: { clinic: Clinic; canEdit: boolean }) {
   const queryClient = useQueryClient()
   const on = !!clinic.settings.aiAssistant
+  const allowed = useAssistantStatus().data?.allowed ?? true
   const save = useMutation({
     mutationFn: (aiAssistant: boolean) =>
       api.patch<Clinic>("/clinic", { settings: { aiAssistant } }),
@@ -154,11 +156,16 @@ function AssistantSettings({ clinic, canEdit }: { clinic: Clinic; canEdit: boole
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
+        {!allowed ? (
+          <p className="rounded-lg border bg-muted/50 px-3 py-2 text-sm">
+            AI asistan hesabınızda kullanıma kapalı. Açılması için bizimle iletişime geçin.
+          </p>
+        ) : null}
         <Field orientation="horizontal">
           <Switch
             id="c-ai"
-            checked={on}
-            disabled={!canEdit || save.isPending}
+            checked={on && allowed}
+            disabled={!canEdit || !allowed || save.isPending}
             onCheckedChange={(v) => save.mutate(v)}
           />
           <FieldLabel htmlFor="c-ai">Asistanı bu klinikte aç</FieldLabel>
@@ -337,6 +344,7 @@ export function Settings() {
         <TabsList>
           <TabsTrigger value="general">Genel</TabsTrigger>
           {canCatalog ? <TabsTrigger value="catalog">Tedavi kataloğu</TabsTrigger> : null}
+          {canEdit ? <TabsTrigger value="import">İçe aktarma</TabsTrigger> : null}
           {canSupport ? <TabsTrigger value="support">Destek erişimi</TabsTrigger> : null}
           {canAudit ? <TabsTrigger value="audit">Kayıt geçmişi</TabsTrigger> : null}
         </TabsList>
@@ -353,6 +361,11 @@ export function Settings() {
         {canCatalog ? (
           <TabsContent value="catalog" className="mt-4">
             <CatalogSettings />
+          </TabsContent>
+        ) : null}
+        {canEdit ? (
+          <TabsContent value="import" className="mt-4">
+            <ImportWizard />
           </TabsContent>
         ) : null}
         {canSupport ? (
