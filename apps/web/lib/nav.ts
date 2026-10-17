@@ -21,8 +21,8 @@ export type NavItem = {
   title: string
   href: string
   icon: LucideIcon
-  /** Hidden when the current role lacks it (UI only; the API enforces). */
-  permission?: Permission
+  /** Hidden when the current role has none of them (UI only; the API enforces). */
+  permission?: Permission | Permission[]
   /** Planned module: shown disabled with a "Yakında" badge, no fake data. */
   soon?: boolean
 }
@@ -44,9 +44,19 @@ export const MAIN_NAV: NavItem[] = [
     permission: "clinical.read",
   },
   { title: "Finans", href: "/finance", icon: Wallet, permission: "finance.read" },
-  { title: "Stok", href: "/inventory", icon: Package, soon: true },
-  { title: "İletişim", href: "/messages", icon: MessageSquareText, soon: true },
-  { title: "Raporlar", href: "/reports", icon: PieChart, permission: "reports.view", soon: true },
+  { title: "Stok", href: "/inventory", icon: Package, permission: "inventory.read" },
+  {
+    title: "İletişim",
+    href: "/messages",
+    icon: MessageSquareText,
+    permission: "messages.send",
+  },
+  {
+    title: "Raporlar",
+    href: "/reports",
+    icon: PieChart,
+    permission: ["reports.view", "reports.own"],
+  },
 ]
 
 export const CLINIC_NAV: NavItem[] = [

@@ -22,6 +22,9 @@ export const PERMISSIONS = [
   "finance.write",
   "reports.view",
   "reports.own",
+  "inventory.read",
+  "inventory.write",
+  "messages.send",
   "audit.read",
 ] as const
 export type Permission = (typeof PERMISSIONS)[number]
@@ -44,6 +47,7 @@ export const ROLE_PERMISSIONS: Record<ClinicRole, ReadonlySet<Permission>> = {
     "appointments.read",
     "appointments.write",
     "reports.own",
+    "inventory.read",
   ]),
   assistant: new Set<Permission>([
     "clinic.read",
@@ -53,6 +57,9 @@ export const ROLE_PERMISSIONS: Record<ClinicRole, ReadonlySet<Permission>> = {
     "appointments.read",
     "appointments.write",
     "finance.collect",
+    "inventory.read",
+    "inventory.write",
+    "messages.send",
   ]),
   accountant: new Set<Permission>([
     "clinic.read",
@@ -61,6 +68,8 @@ export const ROLE_PERMISSIONS: Record<ClinicRole, ReadonlySet<Permission>> = {
     "finance.read",
     "finance.write",
     "reports.view",
+    "inventory.read",
+    "messages.send",
   ]),
 }
 

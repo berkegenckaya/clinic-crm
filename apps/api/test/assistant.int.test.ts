@@ -184,6 +184,30 @@ describe("assistant", () => {
     expect(secondPrompt).toContain(patient.id)
   })
 
+  it("answers report questions with aggregates only (K-030)", async () => {
+    const { client } = await signupOwner(app)
+    await client.patch("/clinic", { settings: { aiAssistant: true } })
+    const patient = (await client.post("/patients", { firstName: "Zeynep", lastName: "Rapor" }))
+      .body
+    const plan = (await client.post(`/patients/${patient.id}/treatment-plans`, { name: "Plan" }))
+      .body
+    await client.post(`/treatment-plans/${plan.id}/items`, {
+      name: "Dolgu",
+      price: 45_000,
+      done: true,
+    })
+    const today = new Date().toISOString().slice(0, 10)
+    const model = mockModel("clinicReport", { report: "treatments", from: today, to: today })
+    const res = await client.post("/assistant/chat", ask("Bugün en çok ne yaptık?"))
+    expect(res.status).toBe(200)
+    expect(String(res.body)).toContain('"kind":"treatments"')
+    const prompt = JSON.stringify(model.doStreamCalls[1]!.prompt)
+    expect(prompt).toContain("Dolgu")
+    expect(prompt).toContain("450,00 TL")
+    expect(prompt).not.toContain("Zeynep")
+    expect(prompt).not.toContain(patient.id)
+  })
+
   it("offers only the tools the member's role may use", async () => {
     const owner = await signupOwner(app)
     await owner.client.patch("/clinic", { settings: { aiAssistant: true } })
@@ -209,6 +233,7 @@ describe("assistant", () => {
         "clinicResources",
         "searchCatalog",
         "openPage",
+        "listStock",
       ].sort(),
     )
     // Write actions are filtered by the role too: no clinical or finance.write changes.

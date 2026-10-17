@@ -21,6 +21,7 @@ import { AppointmentsService } from "../appointments/appointments.service.js"
 import { AnamnesisService } from "../clinical/anamnesis.service.js"
 import { ClinicalService } from "../clinical/clinical.service.js"
 import { FinanceService } from "../finance/finance.service.js"
+import { InventoryService } from "../inventory/inventory.service.js"
 import { NotificationsService } from "../notifications/notifications.service.js"
 import { PatientsService } from "../patients/patients.service.js"
 import { dayStart, localDay, localTime } from "./time.js"
@@ -61,6 +62,7 @@ export class AssistantActions {
     private readonly anamnesis: AnamnesisService,
     private readonly finance: FinanceService,
     private readonly notifications: NotificationsService,
+    private readonly inventory: InventoryService,
   ) {}
 
   /** The approved tool, offering only the actions the member's role may do (null: none). */
@@ -299,6 +301,17 @@ export class AssistantActions {
       "expense.create": async (actor, { amount, ...input }) => {
         const e = await this.finance.createExpense(actor, { ...input, amount: kurus(amount) })
         return { entityId: e.id }
+      },
+
+      "stock.move": async (actor, { itemId, kind, quantity, unitCost, note }) => {
+        const item = await this.inventory.move(actor, {
+          itemId,
+          kind,
+          quantity: Math.round(quantity * 100) / 100,
+          unitCost: kind === "in" && unitCost ? kurus(unitCost) : undefined,
+          note,
+        })
+        return { entityId: itemId, detail: { stock: item.stock, unit: item.unit } }
       },
 
       "notification.mark": async (actor, { keys, action, until }) => {

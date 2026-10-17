@@ -214,3 +214,27 @@ Kullanıcı isteği (2026-10-16): AI harcaması en az olsun; daha ucuz modeller 
 - **Hafif model:** tek seferlik metin (hasta özeti) `ASSISTANT_LIGHT_MODEL` (varsayılan `gpt-5.4-nano`, ~5 kat ucuz). Sohbet `ASSISTANT_MODEL` (varsayılan `gpt-5.4-mini`) kalır. GPT-5 dışı modellere `reasoningEffort`/`textVerbosity` gönderilmez.
 - **Kullanım sayacı + aylık sınır:** her çağrının token'ı (içeriksiz) loglanır ve Valkey'de `assistant:usage:<klinik>:<ay>` altında sayılır. "Faturalanan token" = önbelleksiz giriş + önbellekli giriş/10 + çıktı. `ASSISTANT_MONTHLY_TOKENS` (varsayılan 10 milyon ≈ 3.000 mesaj) dolunca sohbet ve özet `429 ASSISTANT_QUOTA` döner, brifing çalışır. Klinik ayarlarında "Bu ayki kullanım" çubuğu. Valkey yoksa sayım atlanır, istek engellenmez.
 - **Model karşılaştırması** (aynı 9 gerçek senaryo, sonuç veritabanından doğrulandı, tek tur): gpt-5.4-mini 8/9, ~$0,0028/mesaj, 5,2 sn · gpt-5.4-nano 8/9, ~$0,0013, 6,9 sn · gpt-5-mini 8/9, ~$0,0018, 8,0 sn (boş saati yanlış "dolu" dedi) · gpt-5-nano 5/9 · gpt-4.1-mini 4/9 (tedavi yerine bulgu ekledi, randevuyu atladı). gpt-4o-mini 5/9 (~$0,0017) · gpt-4.1-nano 3/9. Karar: sohbet gpt-5.4-mini (klinik/finans kaydı yazıyor, hata pahalı), özet gpt-5.4-nano; nano'ya geçmek tek env değişikliği. Kullanıcı kararı: test ortamında sohbet de nano; prod öncesi yeniden değerlendirilecek.
+
+## K-030 Raporlar: tek sayfa, soru başına sekme, yalnız toplamlar
+
+Kullanıcı isteği (2026-10-15): kenar çubuğundaki "Yakında" menüler doldurulacak.
+
+- `/reports` sekmeleri: Genel (ciro = yapılan tedavi, net tahsilat, gider, kasa farkı, yeni hasta, randevu, teklif kabulü; önceki döneme göre), Hekimler, Tedaviler, Randevular (durum, yoğun gün/saat ısı haritası, ünit doluluğu, ortalama ön süre), Hastalar (kaynak, cinsiyet, yaş, aktif/geri gelen). Dönem tüm sekmelerde ortak; Excel'e aktarma.
+- API `GET /reports/overview|doctors|treatments|appointments|patients` (`reports.view`), `GET /reports/me` (`reports.own`: hekim yalnız kendi satırı). Migration yok, mevcut tablolardan salt okuma.
+- Servis hasta adı döndürmez; bu yüzden AI asistanın `clinicReport` aracı sonuçları modele verebilir (TL'ye çevrilir, satırlar kırpılır — `reportForModel`).
+
+## K-031 Stok: hareket defteri, tedaviye bağlı malzeme düşümü
+
+- Migration `0010_inventory`: `inventory_items` (kategori, birim, kritik seviye, birim maliyet, tedarikçi, kod), `inventory_movements` (şube bazında; `in` / `out` / `count` / `use`), `treatment_materials` (katalog tedavisi ↔ malzeme + miktar). Hasta verisi değil: tenant RLS.
+- **Stok = hareketlerin toplamı** (şube başına); sayım (`count`) farkı hareket olarak yazılır. Alım (`in`) istenirse aynı tx'te Finans gideri açar (`FinanceService.insertExpense`).
+- **Tedavi "yapıldı" → bağlı malzemeler kliniğin ilk şubesinden düşer** (`use`, `plan_item_id` ile); geri alınınca iade edilir (`InventoryService.consume/release`, `ClinicalService` içinden).
+- İzinler: `inventory.read` tüm roller; `inventory.write` sahip, yönetici, asistan.
+- Kritik seviyedeki malzeme Bildirimler'e `stock_low` olarak düşer; anahtar kalan tam birim sayısını taşır, stok azaldıkça okunmuş uyarı yeniden çıkar.
+- AI: `listStock` okuma aracı + `stock.move` onaylı eylemi (K-027 kartı).
+
+## K-032 İletişim: hatırlatma listeleri, şablonlar, mesaj kaydı (manuel gönderim)
+
+- Migration `0011_messaging`: `message_templates` (amaç, kanal, metin; tenant RLS), `messages` (gönderilen metin + telefon, durum; **hasta verisi politikası** `phi_access`).
+- Hatırlatmalar: yarınki randevular, borçlular, taksitler, gelmeyenler, kontrol çağrısı, doğum günü (`GET /messages/audience`). Şablon değişkenleri metne doldurulur, seçilenler kuyruğa alınır.
+- **Sağlayıcı şimdilik `manual`:** sunucudan hiçbir şey çıkmaz; her mesaj WhatsApp (`wa.me`) ya da telefonun SMS uygulamasında hazır açılır, gönder'e üye basar ve "gönderildi" işaretler. SMS/WhatsApp Business sağlayıcısı (F3) `deliver`'ı değiştirir; İYS/pazarlama rızası kontrolü o zaman eklenir.
+- İzin `messages.send`: sahip, yönetici, asistan, muhasebe (hekim yok). Audit meta'sında yalnız sayı/amaç/kanal/durum.

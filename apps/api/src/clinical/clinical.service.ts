@@ -25,6 +25,7 @@ import type { ClinicScopedActor } from "../common/actor.js"
 import { badRequest, conflict, notFound } from "../common/errors.js"
 import { AuditService } from "../audit/audit.service.js"
 import { DbService, type Tx } from "../db/db.service.js"
+import { InventoryService } from "../inventory/inventory.service.js"
 
 /** Roles that can be the responsible doctor of a plan. */
 const TREATING_ROLES = ["owner", "admin", "doctor"] as const
@@ -77,6 +78,7 @@ export class ClinicalService {
   constructor(
     private readonly db: DbService,
     private readonly audit: AuditService,
+    private readonly inventory: InventoryService,
   ) {}
 
   // --- findings -------------------------------------------------------------
@@ -373,8 +375,10 @@ export class ClinicalService {
       // "Done today" skips the separate approval step: the draft plan is approved.
       if (input.done && plan.status === "draft") await this.approve(tx, planId)
       const items = await tx.insert(treatmentPlanItems).values(rows).returning(itemColumns)
-      if (input.done)
+      if (input.done) {
         for (const item of items) await this.applyEffect(tx, actor, plan.patientId, item)
+        await this.inventory.consume(tx, actor, items)
+      }
       await this.audit.record(tx, actor, {
         action: "treatment_plan.items_add",
         entityType: "treatment_plan",
@@ -430,10 +434,15 @@ export class ClinicalService {
         })
         .where(eq(treatmentPlanItems.id, id))
         .returning(itemColumns)
-      if (statusChanged && done) await this.applyEffect(tx, actor, plan.patientId, updated!)
-      else if (statusChanged && item.status === "done" && item.appliedFindingId)
+      if (statusChanged && done) {
+        await this.applyEffect(tx, actor, plan.patientId, updated!)
+        await this.inventory.consume(tx, actor, [updated!])
+      } else if (statusChanged && item.status === "done") {
         // Undo removes the finding the treatment added; findings it cleared stay cleared.
-        await tx.delete(toothFindings).where(eq(toothFindings.id, item.appliedFindingId))
+        if (item.appliedFindingId)
+          await tx.delete(toothFindings).where(eq(toothFindings.id, item.appliedFindingId))
+        await this.inventory.release(tx, [id])
+      }
       await this.audit.record(tx, actor, {
         action: "treatment_plan.item_update",
         entityType: "treatment_plan_item",

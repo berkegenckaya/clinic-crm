@@ -26,7 +26,9 @@ import { NavUser } from "./nav-user"
 function NavGroup({ label, items, me }: { label?: string; items: NavItem[]; me: Me }) {
   const pathname = usePathname()
   const { setOpenMobile } = useSidebar()
-  const visible = items.filter((i) => !i.permission || me.permissions.includes(i.permission))
+  const visible = items.filter(
+    (i) => !i.permission || [i.permission].flat().some((p) => me.permissions.includes(p)),
+  )
   if (!visible.length) return null
 
   return (

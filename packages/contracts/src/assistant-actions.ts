@@ -223,6 +223,19 @@ export const ASSISTANT_ACTIONS = {
       description: z.string().trim().max(300).optional(),
     }),
   },
+  "stock.move": {
+    permissions: ["inventory.write"],
+    description:
+      "Stok hareketi (listStock'taki itemId): in = alım/giriş, out = fire/çıkış, count = sayım (quantity = sayılan miktar)",
+    input: z.object({
+      itemId: uuid,
+      itemName: z.string().max(200).describe("Kartta gösterilecek malzeme adı"),
+      kind: z.enum(["in", "out", "count"]),
+      quantity: z.number().min(0).max(1_000_000),
+      unitCost: lira.optional().describe("Yalnız in: birim alış fiyatı"),
+      note: z.string().trim().max(500).optional(),
+    }),
+  },
   "notification.mark": {
     permissions: ["clinic.read"],
     description: "Bildirimleri okundu/okunmadı yapar veya bir güne kadar erteler",

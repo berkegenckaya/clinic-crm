@@ -20,6 +20,7 @@ import {
   UserRound,
   Wallet,
   XCircle,
+  Package,
 } from "lucide-react"
 import Link from "next/link"
 import { createContext, useContext, useEffect, useMemo } from "react"
@@ -210,6 +211,7 @@ const META: Record<AssistantActionName, { icon: LucideIcon; title: string }> = {
   "installmentPlan.cancel": { icon: Hourglass, title: "Taksit planı iptali" },
   "expense.create": { icon: Receipt, title: "Gider" },
   "notification.mark": { icon: BellRing, title: "Bildirimler" },
+  "stock.move": { icon: Package, title: "Stok" },
 }
 
 /** Data the panel shows that any step may have changed. */
@@ -221,6 +223,8 @@ const CHANGED = [
   ["anamnesis"],
   ["anamnesis-history"],
   ["finance"],
+  ["inventory"],
+  ["reports"],
   NOTIFICATIONS_KEY,
 ]
 
@@ -422,6 +426,8 @@ function resultLink(
       return p ? { href: `/patients/${p}?tab=finance`, label: "Finans" } : null
     case "expense.create":
       return { href: "/finance?tab=expenses", label: "Giderler" }
+    case "stock.move":
+      return { href: "/inventory", label: "Stok" }
     default:
       return null
   }
@@ -679,6 +685,19 @@ function StepDetails({ step, steps }: { step: AssistantActionStep; steps: Steps 
           <Row label="Yöntem">{METHOD_LABELS[i.method]}</Row>
           <Row label="Tarih">{formatDate(i.spentOn)}</Row>
           {i.description ? <Row label="Açıklama">{i.description}</Row> : null}
+        </>
+      )
+    }
+    case "stock.move": {
+      const i = step.input
+      return (
+        <>
+          <Row label="Malzeme">{i.itemName}</Row>
+          <Row label={i.kind === "count" ? "Sayılan" : i.kind === "in" ? "Giriş" : "Çıkış"}>
+            {i.quantity.toLocaleString("tr-TR")}
+          </Row>
+          {i.unitCost ? <Row label="Birim fiyat">{lira(i.unitCost)}</Row> : null}
+          {i.note ? <Row label="Not">{i.note}</Row> : null}
         </>
       )
     }

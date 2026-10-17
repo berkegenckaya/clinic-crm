@@ -5,7 +5,9 @@ import {
   AlertCircle,
   ArrowRight,
   Bell,
+  BarChart3,
   BookOpen,
+  Package,
   Building2,
   CalendarCheck,
   CalendarClock,
@@ -50,6 +52,8 @@ import type {
   AssistantPatients,
   AssistantTreatments,
   AssistantWaitingTreatments,
+  AssistantReport,
+  AssistantStock,
 } from "@clinic/contracts"
 import { ListPager, usePages } from "@/components/list-pager"
 import { Badge } from "@/components/ui/badge"
@@ -73,7 +77,8 @@ import {
   METHOD_LABELS,
   patientName,
 } from "@/lib/finance"
-import { formatDate, formatPhone } from "@/lib/format"
+import { formatDate, formatNumber, formatPhone, SOURCE_LABELS } from "@/lib/format"
+import { bucketLabel, percent, percentText, REPORT_TABS, WEEKDAYS } from "@/lib/reports"
 import { cn } from "@/lib/utils"
 
 const PAGE = 5
@@ -90,6 +95,8 @@ const TOOL_META: Record<string, { icon: LucideIcon; loading: string }> = {
   patientAccount: { icon: CreditCard, loading: "Hesap getiriliyor" },
   listInstallments: { icon: Hourglass, loading: "Taksitler getiriliyor" },
   financeSummary: { icon: PieChart, loading: "Finans özeti hazırlanıyor" },
+  clinicReport: { icon: BarChart3, loading: "Rapor hazırlanıyor" },
+  listStock: { icon: Package, loading: "Stok getiriliyor" },
   waitingTreatments: { icon: ClipboardList, loading: "Bekleyen tedaviler getiriliyor" },
   findFreeSlots: { icon: CalendarClock, loading: "Boş saatler aranıyor" },
   patientAnamnesis: { icon: HeartPulse, loading: "Anamnez getiriliyor" },
@@ -143,6 +150,10 @@ export function ToolPart({ part }: { part: AssistantPart }) {
       return <InstallmentsCard data={part.output} />
     case "tool-financeSummary":
       return <FinanceCard data={part.output} />
+    case "tool-clinicReport":
+      return <ReportCard data={part.output} />
+    case "tool-listStock":
+      return <StockCard data={part.output} />
     case "tool-waitingTreatments":
       return <WaitingCard data={part.output} />
     case "tool-findFreeSlots":
@@ -604,6 +615,120 @@ function FinanceCard({ data }: { data: AssistantFinanceSummary }) {
   )
 }
 
+function StockCard({ data }: { data: AssistantStock }) {
+  return (
+    <Frame
+      icon={Package}
+      title={`Stok · ${data.total} malzeme${data.lowCount ? `, ${data.lowCount} kritik` : ""}`}
+      href={data.lowCount ? "/inventory?filter=low" : "/inventory"}
+      linkLabel="Stok"
+    >
+      <Rows
+        items={data.items}
+        empty="Malzeme bulunamadı."
+        render={(i) => (
+          <li key={i.id} className="flex items-center gap-2 py-1.5 text-sm">
+            <span className="min-w-0 flex-1 truncate">{i.name}</span>
+            <span className={cn("shrink-0 tabular-nums", i.low && "font-medium text-destructive")}>
+              {i.stock.toLocaleString("tr-TR")} {i.unit}
+            </span>
+          </li>
+        )}
+      />
+    </Frame>
+  )
+}
+
+/** A compact view of one report; the full one is on /reports (K-030). */
+function ReportCard({ data }: { data: AssistantReport }) {
+  const range =
+    data.from === data.to ? dayLabel(data.from) : `${dayLabel(data.from)} – ${dayLabel(data.to)}`
+  const list = (rows: { label: string; value: string }[], empty = "Kayıt yok.") =>
+    rows.length ? (
+      <ul className="grid gap-1 text-sm">
+        {rows.map((r, i) => (
+          <li key={`${r.label}-${i}`} className="flex justify-between gap-2">
+            <span className="min-w-0 truncate">{r.label}</span>
+            <span className="shrink-0 tabular-nums">{r.value}</span>
+          </li>
+        ))}
+      </ul>
+    ) : (
+      <p className="text-sm text-muted-foreground">{empty}</p>
+    )
+  const body = (() => {
+    switch (data.kind) {
+      case "overview": {
+        const c = data.data.current
+        return (
+          <>
+            <div className="grid grid-cols-2 gap-2">
+              <Stat label="Ciro" value={formatMoney(c.charged)} />
+              <Stat label="Tahsilat" value={formatMoney(c.collected)} tone="good" />
+              <Stat label="Gider" value={formatMoney(c.expenses)} />
+              <Stat label="Yeni hasta" value={formatNumber(c.newPatients)} />
+            </div>
+            <p className="text-sm text-muted-foreground">
+              {c.appointments} randevu · {c.noShow} gelmedi · teklif kabulü{" "}
+              {percentText(percent(c.acceptedCount, c.proposedCount))}
+            </p>
+          </>
+        )
+      }
+      case "doctors":
+        return list(
+          data.data.map((d) => ({
+            label: `${d.fullName} · ${d.doneCount} tedavi`,
+            value: formatMoney(d.charged),
+          })),
+        )
+      case "treatments":
+        return list(
+          data.data.top.slice(0, 8).map((t) => ({
+            label: `${t.name} × ${t.count}`,
+            value: formatMoney(t.charged),
+          })),
+          "Bu dönemde yapılan tedavi yok.",
+        )
+      case "appointments":
+        return list(
+          [...data.data.heatmap]
+            .sort((a, b) => b.count - a.count)
+            .slice(0, 5)
+            .map((h) => ({
+              label: `${WEEKDAYS[h.weekday - 1]} ${String(h.hour).padStart(2, "0")}:00`,
+              value: `${h.count} randevu`,
+            })),
+          "Bu dönemde randevu yok.",
+        )
+      case "patients":
+        return list(
+          data.data.bySource.map((s) => ({
+            label: s.source ? (SOURCE_LABELS[s.source] ?? s.source) : "Belirtilmemiş",
+            value: `${s.count} hasta`,
+          })),
+          "Bu dönemde yeni hasta yok.",
+        )
+    }
+  })()
+  return (
+    <Frame
+      icon={BarChart3}
+      title={`${REPORT_TABS[data.kind]} raporu · ${range}`}
+      href={`/reports?tab=${data.kind}`}
+      linkLabel="Raporlar"
+    >
+      {body}
+      {data.kind === "overview" && data.data.series.length > 1 ? (
+        <p className="text-xs text-muted-foreground">
+          En yüksek ciro:{" "}
+          {bucketLabel(data.data.series.reduce((a, b) => (b.charged > a.charged ? b : a)).key)}
+        </p>
+      ) : null}
+    </Frame>
+  )
+}
+
 function WaitingCard({ data }: { data: AssistantWaitingTreatments }) {
   return (
     <Frame
@@ -808,6 +933,7 @@ const NOTIFICATION_TITLES: Record<string, string> = {
   appointments_tomorrow: "Yarınki randevular",
   appointment_no_show: "Gelmeyen hasta",
   treatment_waiting: "Bekleyen tedavi",
+  stock_low: "Kritik stok",
 }
 
 function NotificationsCard({ data }: { data: AssistantNotifications }) {

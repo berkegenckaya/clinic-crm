@@ -34,6 +34,7 @@ export const KIND_GROUPS = {
     kinds: ["appointments_today", "appointments_tomorrow", "appointment_no_show"],
   },
   treatments: { label: "Bekleyen tedaviler", kinds: ["treatment_waiting"] },
+  stock: { label: "Stok", kinds: ["stock_low"] },
 } as const satisfies Record<string, { label: string; kinds: readonly NotificationKind[] }>
 export type KindGroup = keyof typeof KIND_GROUPS
 
@@ -83,6 +84,12 @@ export function describe(n: AppNotification): { title: string; detail: string; h
         title: `${name(n)} · tedavisi bekliyor`,
         detail: `${d.planName}: ${d.count} tedavi, ${formatMoney(Number(d.total))} · ${daysAgo(d.since)} gündür işlem yok, randevu yok`,
         href: `${patient}?tab=treatment`,
+      }
+    case "stock_low":
+      return {
+        title: `${d.name} · ${Number(d.stock) <= 0 ? "stokta kalmadı" : "stok azaldı"}`,
+        detail: `Kalan ${Number(d.stock).toLocaleString("tr-TR")} ${d.unit} · kritik seviye ${Number(d.minStock).toLocaleString("tr-TR")}`,
+        href: "/inventory?filter=low",
       }
   }
 }

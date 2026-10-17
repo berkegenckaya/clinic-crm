@@ -1,6 +1,6 @@
 # Durum
 
-_Son güncelleme: 2026-10-16_
+_Son güncelleme: 2026-10-18_
 
 ## Nerede kaldık
 
@@ -77,9 +77,15 @@ Hazır olanlar:
 - KVKK: OpenAI alt işleyen olarak sözleşme/aydınlatmaya eklenmeli (`docs/KVKK.md`).
 - Devamı (aynı gün): sayfa bağlamı, kart satır işlemleri (ara/WhatsApp/tahsilat/randevu, geldi/gelmedi), onaylı randevu + tahsilat (imzalı onay), boş saat arama, sonraki soru önerileri. 71 entegrasyon testi; gerçek modelle uçtan uca doğrulandı. Push edildi (f5e9635).
 
-## Sırada
+## Raporlar, Stok, İletişim (K-030, K-031, K-032) — tamam, kullanıcı testi bekliyor
 
-**Kullanıcı isteği (2026-10-15): kenar çubuğunda hâlâ "Yakında" olan menüler doldurulacak** — Finans bitti; kalan: Stok (`/inventory`), İletişim (`/messages`, F3), Raporlar (`/reports`). Hangisiyle başlanacağı ve kapsamı kullanıcıyla konuşulacak (öneri: Finans → tahsilat/borç, onaylı plan tutarlarına bağlı; Raporlar mevcut veriden). UI kuralı: önce tasarım konuşulur. AWS/deploy en sona bırakıldı.
+Kenar çubuğunda "Yakında" menü kalmadı.
+
+- **Raporlar** (`/reports`): Genel · Hekimler · Tedaviler · Randevular · Hastalar, ortak dönem, Excel. Hekim yalnız kendi satırını görür (`/reports/me`). AI `clinicReport` aracı (yalnız toplamlar).
+- **Stok** (`/inventory`, migration `0010_inventory`): Malzemeler · Hareketler · Tedavi malzemeleri. Stok = hareket defteri; alım isteğe bağlı gider açar; tedavi "yapıldı" olunca bağlı malzemeler ilk şubeden düşer, geri alınınca iade. Kritik stok Bildirimler'de. AI `listStock` + onaylı `stock.move`.
+- **İletişim** (`/messages`, migration `0011_messaging`): Hatırlatmalar (yarınki randevu, borç, taksit, gelmeyen, kontrol, doğum günü) · Gönderilenler · Şablonlar. Gönderim şimdilik manuel (WhatsApp/SMS uygulamasında hazır metin açılır); sağlayıcı F3.
+- 87 entegrasyon + 29 birim testi, lint/typecheck/format temiz, openapi.json güncel. Headless tarayıcıda yeni hesapla tüm sekmeler (konsol/istek hatası yok), malzeme ekleme diyaloğu, 390px mobil (yatay taşma yok).
+- Lokal DB'ye 0010–0011 uygulandı. Not: lokal API `node --watch` olmadan çalışıyorsa yeni build sonrası elle yeniden başlatılmalı (eski süreç `/messages`'a 404 veriyordu).
 
 Bekleyen F1 işleri:
 
@@ -94,16 +100,15 @@ Bekleyen F1 işleri:
 - OpenTelemetry → Grafana: Sentry tracing (OTel tabanlı) şimdilik yeterli; BACKLOG.
 - İlk gerçek deploy: AWS hesabı, alan adı, Cloudflare, GitHub repo kullanıcıdan bekleniyor (`docs/ACIK_SORULAR.md`, `docs/KURULUM.md` adım adım).
 
-## AI ile günlük işlemler (K-027) — tamam, kullanıcı testi bekliyor, commit edilmedi
+## AI ile günlük işlemler (K-027) — tamam, kullanıcı testi bekliyor (push edildi, b215723)
 
 - Tek onaylı yazma aracı `runActions`: tek mesajda birden çok işlem → tek kart, "Hepsini onayla". 19 eylem (hasta, randevu ver/taşı/durum, bulgu, plan, tedavi + yapıldı, indirim, anamnez, tahsilat/iade/iptal, taksit, gider, bildirim). `@s1` ile önceki adımın kaydı. Yeni okuma araçları + `openPage`.
 - 74 entegrasyon testi (yeni: onay/ret/imza, çok adım + referans, ilk hatada durma, sürümün onaydan sonra okunması, rol filtresi). Gerçek modelle 4 senaryo uçtan uca doğrulandı; headless tarayıcıda kart (masaüstü + 390px).
-- **K-028 (aynı gün, commit edilmedi):** ⌘K / Ctrl+K her sayfada asistanı açar; gösterge panelinde "Günün brifingi" (bugünkü hastalar + anamnez uyarısı, borç/geciken taksit, bekleyen tedavi; satırdan "Tahsilat"/"Randevu" asistanı taslakla açar); hasta kartında "AI özet" (istek üzerine, ad/anamnez modele gitmez). 76 entegrasyon testi; gerçek modelle ve headless tarayıcıda (masaüstü + 390px) doğrulandı.
-- **K-029 (aynı gün, commit edilmedi):** AI maliyeti — sayfa bağlamı mesaj metadata'sına (önbellek turlar arası tutar), `promptCacheKey`, kısa çıktı, 16 mesaj penceresi, ince şema, özet için `gpt-5.4-nano`, klinik başına aylık token sınırı (Valkey) + ayarlarda kullanım çubuğu. 7 model gerçek senaryolarla karşılaştırıldı. Kod varsayılanı gpt-5.4-mini; kullanıcı kararıyla lokal/test `.env`'de sohbet `gpt-5.4-nano` — prod öncesi yeniden değerlendirilecek (`docs/ACIK_SORULAR.md`).
-- Aynı çalışma ağacında 2026-10-16'nın önceki işi de commit bekliyor: dev auto-build (`turbo.json`, api dev script) + randevular hafta varsayılanı + Liste görünümü.
+- **K-028 (aynı gün):** ⌘K / Ctrl+K her sayfada asistanı açar; gösterge panelinde "Günün brifingi" (bugünkü hastalar + anamnez uyarısı, borç/geciken taksit, bekleyen tedavi; satırdan "Tahsilat"/"Randevu" asistanı taslakla açar); hasta kartında "AI özet" (istek üzerine, ad/anamnez modele gitmez). 76 entegrasyon testi; gerçek modelle ve headless tarayıcıda (masaüstü + 390px) doğrulandı.
+- **K-029 (aynı gün):** AI maliyeti — sayfa bağlamı mesaj metadata'sına (önbellek turlar arası tutar), `promptCacheKey`, kısa çıktı, 16 mesaj penceresi, ince şema, özet için `gpt-5.4-nano`, klinik başına aylık token sınırı (Valkey) + ayarlarda kullanım çubuğu. 7 model gerçek senaryolarla karşılaştırıldı. Kod varsayılanı gpt-5.4-mini; kullanıcı kararıyla lokal/test `.env`'de sohbet `gpt-5.4-nano` — prod öncesi yeniden değerlendirilecek (`docs/ACIK_SORULAR.md`).
 
 ## Sıradaki adım
 
-1. Kullanıcı K-027 + K-028'i test etsin, sonra commit + push. Sıradaki AI işi: sesli komut + muayene diktesi; sonra Raporlar'ı "soru sorarak rapor" ile kurmak, İletişim ile boşluk doldurma / tahsilat hatırlatma. Finans test edildiyse sonra kalan "Yakında" menülerinden (Stok, İletişim, Raporlar) seçtiğiyle devam et (yukarıdaki "Sırada"); tasarımı önce konuş.
+1. Kullanıcı Finans, Bildirimler, AI (K-027..K-029) ve Raporlar/Stok/İletişim'i test etsin. Sıradaki AI işi: sesli komut + muayene diktesi; İletişim'de AI ile boşluk doldurma / tahsilat hatırlatma metni.
 2. F1 kalanları: dosya/röntgen, randevu eklentileri, içe aktarma.
 3. En son: AWS hesapları hazır olunca `docs/KURULUM.md` → bootstrap → global → staging apply → `DEPLOY_ENABLED=true` → ilk deploy (`setup: true`).

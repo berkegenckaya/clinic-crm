@@ -9,6 +9,7 @@ import { clinics, notificationStates } from "@clinic/db"
 import type { ClinicScopedActor } from "../common/actor.js"
 import { DbService, type Tx } from "../db/db.service.js"
 import { FinanceService, today } from "../finance/finance.service.js"
+import { InventoryService } from "../inventory/inventory.service.js"
 
 type Patient = {
   id: string
@@ -54,6 +55,7 @@ export class NotificationsService {
   constructor(
     private readonly db: DbService,
     private readonly finance: FinanceService,
+    private readonly inventory: InventoryService,
   ) {}
 
   list(actor: ClinicScopedActor) {
@@ -71,6 +73,7 @@ export class NotificationsService {
         ...(can("finance.collect") ? await this.installments(tx, tz) : []),
         ...(can("appointments.read") ? await this.appointments(tx, tz, own) : []),
         ...(can("clinical.read") ? await this.waiting(tx, own) : []),
+        ...(can("inventory.write") ? await this.stock(tx, actor) : []),
       ]
 
       const states = items.length
@@ -109,6 +112,21 @@ export class NotificationsService {
         )
       return { unread: out.filter((i) => i.state === "new").length, items: out }
     })
+  }
+
+  /**
+   * Materials at or under their minimum (K-031). The key carries the whole
+   * units left, so a read warning comes back as the stock keeps falling.
+   */
+  private async stock(tx: Tx, actor: ClinicScopedActor): Promise<Notification[]> {
+    return (await this.inventory.lowIn(tx, actor)).map((i) => ({
+      key: `stock.low:${i.id}:${Math.floor(i.stock)}`,
+      kind: "stock_low" as const,
+      severity: i.stock <= 0 ? ("high" as const) : ("normal" as const),
+      at: i.lastMovementAt ?? new Date().toISOString(),
+      patient: null,
+      data: { itemId: i.id, name: i.name, stock: i.stock, minStock: i.minStock, unit: i.unit },
+    }))
   }
 
   mark(actor: ClinicScopedActor, input: MarkNotificationsInput) {

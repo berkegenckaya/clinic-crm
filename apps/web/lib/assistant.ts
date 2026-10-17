@@ -30,6 +30,8 @@ import type {
   AssistantStatus,
   AssistantTreatments,
   AssistantWaitingTreatments,
+  AssistantReport,
+  AssistantStock,
   Permission,
 } from "@clinic/contracts"
 import { api, ApiError, cookie, refreshSession } from "./api"
@@ -48,6 +50,11 @@ type Tools = {
   patientAccount: { input: { patientId: string }; output: AssistantAccount }
   listInstallments: { input: { range: string }; output: AssistantInstallments }
   financeSummary: { input: { from: string; to: string }; output: AssistantFinanceSummary }
+  listStock: { input: { query?: string; lowOnly?: boolean }; output: AssistantStock }
+  clinicReport: {
+    input: { report: string; from: string; to: string }
+    output: AssistantReport
+  }
   waitingTreatments: { input: Record<string, never>; output: AssistantWaitingTreatments }
   findFreeSlots: {
     input: { date: string; durationMinutes?: number; doctorId?: string }
@@ -113,12 +120,13 @@ export function setAssistantPage(pathname: string, search: URLSearchParams) {
 }
 
 // Requests to open the assistant (⌘K, "Asistana sor" buttons), with an
-// optional draft the member finishes and sends: nothing is sent by itself.
-let pendingDraft: { text: string } | null = null
+// optional draft the member finishes and sends. Only a question the member
+// typed elsewhere (Raporlar → "AI'a sor") is sent right away (`send`).
+let pendingDraft: { text: string; send: boolean } | null = null
 const openListeners = new Set<() => void>()
 
-export function openAssistant(text = "") {
-  pendingDraft = { text }
+export function openAssistant(text = "", send = false) {
+  pendingDraft = { text, send: send && !!text.trim() }
   openListeners.forEach((l) => l())
 }
 
@@ -181,6 +189,7 @@ export const SUGGESTIONS: Suggestion[] = [
   { text: "Bu hafta vadesi gelen taksitler", permission: "finance.read" },
   { text: "Tedavisi bekleyen hastalar", permission: "clinical.read" },
   { text: "Bu ay ne kadar tahsilat yaptık?", permission: "finance.read" },
+  { text: "Bu ay geçen aya göre nasıl gidiyoruz?", permission: "reports.view" },
 ]
 
 /** On a patient card the questions are about that patient. */
@@ -251,14 +260,19 @@ export function followUps(message: AssistantMessage, permissions: Permission[]):
               { text: "Yarın kimler var?", permission: "appointments.read" },
               { text: "Bugün boş saat var mı?", permission: "appointments.read" },
             ]
-          : used.includes("financeSummary")
+          : used.includes("clinicReport")
             ? [
-                { text: "Geçen ay ne kadar tahsilat yaptık?", permission: "finance.read" },
-                { text: "Borçlu hastalar kimler?", permission: "finance.read" },
+                { text: "Önceki döneme göre ne değişti?", permission: "reports.view" },
+                { text: "Hekimlere göre dağılımı nasıl?", permission: "reports.view" },
               ]
-            : used.includes("waitingTreatments")
-              ? [{ text: "Yarın için boş saat var mı?", permission: "appointments.read" }]
-              : []
+            : used.includes("financeSummary")
+              ? [
+                  { text: "Geçen ay ne kadar tahsilat yaptık?", permission: "finance.read" },
+                  { text: "Borçlu hastalar kimler?", permission: "finance.read" },
+                ]
+              : used.includes("waitingTreatments")
+                ? [{ text: "Yarın için boş saat var mı?", permission: "appointments.read" }]
+                : []
   return out
     .filter((s) => permissions.includes(s.permission))
     .slice(0, 3)

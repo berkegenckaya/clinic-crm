@@ -533,29 +533,32 @@ export class FinanceService {
   }
 
   createExpense(actor: ClinicScopedActor, input: ExpenseInput) {
-    return this.db.tx(actor, async (tx) => {
-      if (input.branchId) await this.assertBranch(tx, input.branchId)
-      const [e] = await tx
-        .insert(expenses)
-        .values({
-          clinicId: actor.clinicId,
-          branchId: input.branchId ?? null,
-          category: input.category,
-          description: input.description || null,
-          amount: input.amount,
-          method: input.method,
-          spentOn: input.spentOn,
-          createdBy: actor.userId,
-        })
-        .returning(expenseColumns)
-      await this.audit.record(tx, actor, {
-        action: "expense.create",
-        entityType: "expense",
-        entityId: e!.id,
-        meta: { category: input.category },
+    return this.db.tx(actor, (tx) => this.insertExpense(tx, actor, input))
+  }
+
+  /** Inside another module's transaction (a stock purchase, K-031). */
+  async insertExpense(tx: Tx, actor: ClinicScopedActor, input: ExpenseInput) {
+    if (input.branchId) await this.assertBranch(tx, input.branchId)
+    const [e] = await tx
+      .insert(expenses)
+      .values({
+        clinicId: actor.clinicId,
+        branchId: input.branchId ?? null,
+        category: input.category,
+        description: input.description || null,
+        amount: input.amount,
+        method: input.method,
+        spentOn: input.spentOn,
+        createdBy: actor.userId,
       })
-      return e!
+      .returning(expenseColumns)
+    await this.audit.record(tx, actor, {
+      action: "expense.create",
+      entityType: "expense",
+      entityId: e!.id,
+      meta: { category: input.category },
     })
+    return e!
   }
 
   updateExpense(actor: ClinicScopedActor, id: string, input: UpdateExpenseInput) {

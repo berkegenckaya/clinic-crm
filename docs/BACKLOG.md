@@ -71,6 +71,11 @@ Randevu takvimi (hekim/ünit, sürükle-bırak, EXCLUDE çakışma koruması, re
 - 💤 Bildirim: anlık iletim (SSE), e-posta/SMS kanalı (F3), kullanıcı bazında tür tercihleri, kritik stok ve online randevu türleri
 - 💤 Taksit hatırlatma SMS'i (F3)
 - 💤 Diğer uzun listelere sayfalama (hastalar listesi zaten imleçli; Tedaviler gruplu liste)
+- ✅ Raporlar (K-030): Genel, Hekimler, Tedaviler, Randevular, Hastalar; Excel; AI `clinicReport`
+- ✅ Stok (K-031): malzemeler, hareketler (giriş/çıkış/sayım, alımda gider), tedavi malzemeleri ile otomatik düşüm, kritik stok bildirimi, AI `listStock` + `stock.move`
+- ✅ İletişim (K-032): hatırlatma listeleri, şablonlar, gönderilenler; manuel WhatsApp/SMS
+- 💤 Stok: şube seçimi (tedavi düşümü şimdilik ilk şube), son kullanma tarihi/lot, tedarikçi siparişi
+- 💤 İletişim: SMS/WhatsApp Business sağlayıcısı + otomatik gönderim, İYS kontrolü, hasta kartında mesaj geçmişi
 
 ## F3 — İletişim · F3.5 — USS/e-Nabız · F4 — Lab/onay/rapor · F5 — Web sitesi · F6 — Kurumsal + SaaS → pilot
 

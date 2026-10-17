@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common"
 import { HttpException } from "@nestjs/common"
-import { asSchema, jsonSchema, tool, type JSONSchema7, type ToolSet } from "ai"
+import { asSchema, jsonSchema, tool, type JSONSchema7, type JSONValue, type ToolSet } from "ai"
 import { z } from "zod"
 import {
   hasPermission,
@@ -21,7 +21,10 @@ import {
   type AssistantPatients,
   type AssistantTreatments,
   type AssistantWaitingTreatments,
+  type AssistantReport,
+  type AssistantStock,
   type Permission,
+  REPORT_KINDS,
 } from "@clinic/contracts"
 import type { ClinicScopedActor } from "../common/actor.js"
 import { badRequest } from "../common/errors.js"
@@ -32,6 +35,8 @@ import { ClinicalService } from "../clinical/clinical.service.js"
 import { FinanceService, today } from "../finance/finance.service.js"
 import { NotificationsService } from "../notifications/notifications.service.js"
 import { PatientsService } from "../patients/patients.service.js"
+import { ReportsService } from "../reports/reports.service.js"
+import { InventoryService } from "../inventory/inventory.service.js"
 import { TenancyService } from "../tenancy/tenancy.service.js"
 import { AssistantActions } from "./assistant.actions.js"
 import { freeStarts, hhmm, openRanges } from "./slots.js"
@@ -99,6 +104,81 @@ function slim<T>(schema: Parameters<typeof asSchema<T>>[0]) {
   })
 }
 
+const pct = (part: number, whole: number) => (whole ? Math.round((part / whole) * 100) : null)
+
+/** Aggregates only (K-030): amounts in lira, rows trimmed for the prompt. */
+export function reportForModel(r: AssistantReport): JSONValue {
+  switch (r.kind) {
+    case "overview": {
+      const k = (x: typeof r.data.current) => ({
+        treatmentRevenue: lira(x.charged),
+        treatmentsDone: x.doneCount,
+        treatedPatients: x.treatedPatients,
+        collected: lira(x.collected),
+        expenses: lira(x.expenses),
+        newPatients: x.newPatients,
+        appointments: x.appointments,
+        noShowPct: pct(x.noShow, x.appointments),
+        plansProposed: x.proposedCount,
+        plansAccepted: x.acceptedCount,
+        acceptedValue: lira(x.acceptedValue),
+      })
+      return {
+        current: k(r.data.current),
+        previousPeriod: k(r.data.previous),
+        bucket: r.data.bucket,
+        series: r.data.series.slice(-36).map((s) => ({
+          key: s.key,
+          revenue: lira(s.charged),
+          collected: lira(s.collected),
+          newPatients: s.newPatients,
+          appointments: s.appointments,
+        })),
+      }
+    }
+    case "doctors":
+      return r.data.slice(0, 20).map((d) => ({
+        name: d.fullName,
+        treatmentsDone: d.doneCount,
+        revenue: lira(d.charged),
+        patients: d.treatedPatients,
+        appointments: d.appointments,
+        noShowPct: pct(d.noShow, d.appointments),
+        plansProposed: d.proposedCount,
+        acceptancePct: pct(d.acceptedCount, d.proposedCount),
+      }))
+    case "treatments":
+      return {
+        top: r.data.top.slice(0, 15).map((t) => ({
+          name: t.name,
+          count: t.count,
+          revenue: lira(t.charged),
+        })),
+        plans: r.data.plans.map((p) => ({ ...p, value: lira(p.value) })),
+        pendingApproved: { ...r.data.pending, value: lira(r.data.pending.value) },
+      }
+    case "appointments": {
+      const total = r.data.byStatus.reduce((s, x) => s + x.count, 0)
+      return {
+        byStatus: r.data.byStatus,
+        total,
+        busiest: [...r.data.heatmap]
+          .sort((a, b) => b.count - a.count)
+          .slice(0, 5)
+          .map((h) => ({ isoWeekday: h.weekday, hour: h.hour, count: h.count })),
+        units: r.data.units.map((u) => ({
+          unit: `${u.branchName} / ${u.unitName}`,
+          count: u.count,
+          occupancyPct: u.openMinutes ? pct(u.bookedMinutes, u.openMinutes) : null,
+        })),
+        avgLeadDays: r.data.avgLeadDays,
+      }
+    }
+    case "patients":
+      return r.data
+  }
+}
+
 /** Write tools: run only after the member approves the call in the chat (K-027). */
 export const APPROVAL_TOOLS = ["runActions"] as const
 
@@ -126,6 +206,8 @@ export class AssistantTools {
     private readonly catalog: CatalogService,
     private readonly notifications: NotificationsService,
     private readonly actions: AssistantActions,
+    private readonly reports: ReportsService,
+    private readonly inventory: InventoryService,
   ) {}
 
   build(actor: ClinicScopedActor, timeZone: string): ToolSet {
@@ -460,6 +542,79 @@ export class AssistantTools {
         }),
       })
 
+    if (can("inventory.read"))
+      tools.listStock = tool({
+        description:
+          "Malzeme stoğu: ada göre arama ya da yalnız kritik seviyedekiler. Stok hareketi için itemId buradan alınır.",
+        inputSchema: z.object({
+          query: z.string().max(100).optional(),
+          lowOnly: z.boolean().optional(),
+        }),
+        execute: async ({ query, lowOnly }): Promise<AssistantStock> => {
+          const q = query?.trim().toLocaleLowerCase("tr")
+          const all = await this.inventory.list(actor)
+          const rows = all.filter(
+            (i) => (!lowOnly || i.low) && (!q || i.name.toLocaleLowerCase("tr").includes(q)),
+          )
+          return {
+            total: rows.length,
+            lowCount: all.filter((i) => i.low).length,
+            items: rows.slice(0, MAX_ROWS).map((i) => ({
+              id: i.id,
+              name: i.name,
+              unit: i.unit,
+              stock: i.stock,
+              minStock: i.minStock,
+              low: i.low,
+            })),
+          }
+        },
+        toModelOutput: ({ output }) => ({
+          type: "json",
+          value: { ...output, items: output.items.slice(0, 20) },
+        }),
+      })
+
+    if (can("reports.view"))
+      tools.clinicReport = tool({
+        description:
+          "Klinik raporu (yalnız sayılar, hasta adı yok). overview: ciro, tahsilat, gider, yeni hasta, randevu, teklif/kabul ve önceki döneme göre; doctors: hekim başına tedavi, ciro, randevu, gelmeme, teklif kabulü; treatments: en çok yapılan/kazandıran tedaviler, plan durumları, bekleyen iş; appointments: durumlar, en yoğun gün/saat, ünit doluluğu; patients: yeni hasta kaynağı, cinsiyet, yaş, aktif hasta. Analiz sorularında kullan; cevabı rakamlarla, kısa yorumla. Dönem söylenmediyse sormadan bu ayın 1'inden bugüne kullan.",
+        inputSchema: z.object({
+          report: z.enum(REPORT_KINDS),
+          from: day,
+          to: day.describe("Dahil"),
+        }),
+        execute: async (input): Promise<AssistantReport> => {
+          if (daysBetween(input.from, input.to) < 0) throw badRequest("ASSISTANT_RANGE")
+          const period = {
+            from: dayStart(input.from, timeZone).toISOString(),
+            to: dayStart(addDays(input.to, 1), timeZone).toISOString(),
+          }
+          const base = { from: input.from, to: input.to }
+          switch (input.report) {
+            case "overview":
+              return { ...base, kind: "overview", data: await this.reports.overview(actor, period) }
+            case "doctors":
+              return { ...base, kind: "doctors", data: await this.reports.doctors(actor, period) }
+            case "treatments":
+              return {
+                ...base,
+                kind: "treatments",
+                data: await this.reports.treatments(actor, period),
+              }
+            case "appointments":
+              return {
+                ...base,
+                kind: "appointments",
+                data: await this.reports.appointments(actor, period),
+              }
+            case "patients":
+              return { ...base, kind: "patients", data: await this.reports.patients(actor, period) }
+          }
+        },
+        toModelOutput: ({ output }) => ({ type: "json", value: reportForModel(output) }),
+      })
+
     if (can("clinical.read"))
       tools.waitingTreatments = tool({
         description:
@@ -773,9 +928,17 @@ export class AssistantTools {
     if (can("clinic.read"))
       tools.openPage = tool({
         description:
-          "Kullanıcı için bir sayfayı açar: hasta kartı sekmesi, takvim günü, Finans sekmesi, Tedaviler, Bildirimler; ya da yazdırma belgesi (plan, geçmiş, hasta dosyası, ekstre, makbuz) için düğme gösterir.",
+          "Kullanıcı için bir sayfayı açar: hasta kartı sekmesi, takvim günü, Finans sekmesi, Tedaviler, Bildirimler, Raporlar sekmesi; ya da yazdırma belgesi (plan, geçmiş, hasta dosyası, ekstre, makbuz) için düğme gösterir.",
         inputSchema: z.object({
-          page: z.enum(["patient", "calendar", "finance", "treatments", "notifications", "print"]),
+          page: z.enum([
+            "patient",
+            "calendar",
+            "finance",
+            "treatments",
+            "notifications",
+            "reports",
+            "print",
+          ]),
           patientId: patientId.optional(),
           tab: z
             .enum(["info", "anamnesis", "treatment", "appointments", "finance", "history"])
@@ -793,6 +956,7 @@ export class AssistantTools {
               "earnings",
             ])
             .optional(),
+          reportTab: z.enum(REPORT_KINDS).optional(),
           doc: z
             .enum(["plan", "history", "file", "statement", "receipt"])
             .optional()
@@ -814,6 +978,8 @@ export class AssistantTools {
                 return "/treatments"
               case "notifications":
                 return "/notifications"
+              case "reports":
+                return `/reports?tab=${input.reportTab ?? "overview"}`
               case "print":
                 if (!p || !input.doc) return null
                 if (input.doc === "statement") return `/print/patients/${p}/finance?doc=statement`

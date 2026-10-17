@@ -9,6 +9,7 @@ export const NOTIFICATION_KINDS = [
   "appointments_tomorrow",
   "appointment_no_show",
   "treatment_waiting",
+  "stock_low",
 ] as const
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number]
 

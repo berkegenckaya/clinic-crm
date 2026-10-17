@@ -54,6 +54,11 @@ export function AssistantChat({
     const apply = () => {
       const draft = takeAssistantDraft()
       if (!draft) return
+      if (draft.send) {
+        if (chat.status !== "submitted" && chat.status !== "streaming")
+          void chat.sendMessage({ text: draft.text.trim(), metadata: pageMetadata() })
+        return
+      }
       if (draft.text) setInput(draft.text)
       requestAnimationFrame(() => {
         const el = box.current
@@ -63,7 +68,7 @@ export function AssistantChat({
     }
     apply()
     return onAssistantOpen(apply)
-  }, [])
+  }, [chat])
 
   const send = (text: string) => {
     const t = text.trim()

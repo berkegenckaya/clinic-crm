@@ -35,6 +35,12 @@ import { SessionsService } from "./identity/sessions.service.js"
 import { TokensService } from "./identity/tokens.service.js"
 import { TotpService } from "./identity/totp.service.js"
 import { ExportsController } from "./patients/exports.controller.js"
+import { InventoryController } from "./inventory/inventory.controller.js"
+import { InventoryService } from "./inventory/inventory.service.js"
+import { MessagingController } from "./messaging/messaging.controller.js"
+import { MessagingService } from "./messaging/messaging.service.js"
+import { ReportsController } from "./reports/reports.controller.js"
+import { ReportsService } from "./reports/reports.service.js"
 import { PatientsController } from "./patients/patients.controller.js"
 import { PatientsService } from "./patients/patients.service.js"
 import { PlatformAuthService } from "./platform/platform-auth.service.js"
@@ -99,13 +105,6 @@ export class PlatformModule {}
 class AppointmentsModule {}
 
 @Module({
-  controllers: [CatalogController, ClinicalController, AnamnesisController],
-  providers: [CatalogService, ClinicalService, AnamnesisService],
-  exports: [CatalogService, ClinicalService, AnamnesisService],
-})
-class ClinicalModule {}
-
-@Module({
   controllers: [FinanceController],
   providers: [FinanceService],
   exports: [FinanceService],
@@ -114,11 +113,42 @@ class FinanceModule {}
 
 @Module({
   imports: [FinanceModule],
+  controllers: [InventoryController],
+  providers: [InventoryService],
+  exports: [InventoryService],
+})
+class InventoryModule {}
+
+@Module({
+  imports: [InventoryModule],
+  controllers: [CatalogController, ClinicalController, AnamnesisController],
+  providers: [CatalogService, ClinicalService, AnamnesisService],
+  exports: [CatalogService, ClinicalService, AnamnesisService],
+})
+class ClinicalModule {}
+
+@Module({
+  imports: [FinanceModule, InventoryModule],
   controllers: [NotificationsController],
   providers: [NotificationsService],
   exports: [NotificationsService],
 })
 class NotificationsModule {}
+
+@Module({
+  controllers: [ReportsController],
+  providers: [ReportsService],
+  exports: [ReportsService],
+})
+class ReportsModule {}
+
+@Module({
+  imports: [FinanceModule],
+  controllers: [MessagingController],
+  providers: [MessagingService],
+  exports: [MessagingService],
+})
+class MessagingModule {}
 
 @Module({
   imports: [
@@ -127,6 +157,9 @@ class NotificationsModule {}
     ClinicalModule,
     FinanceModule,
     NotificationsModule,
+    ReportsModule,
+    InventoryModule,
+    MessagingModule,
     TenancyModule,
   ],
   controllers: [AssistantController],
@@ -160,6 +193,9 @@ export class AppModule {
         ClinicalModule,
         FinanceModule,
         NotificationsModule,
+        ReportsModule,
+        InventoryModule,
+        MessagingModule,
         AssistantModule,
         PlatformModule,
         HealthModule,
