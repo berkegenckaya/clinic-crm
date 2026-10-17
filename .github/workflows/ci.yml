@@ -77,6 +77,6 @@ jobs:
         run: |
           sudo gem install kamal -v 2.12.0 --no-document >/dev/null
           for d in staging production; do
-            KAMAL_HOST=i-0 ECR_REGISTRY=example.invalid LOG_GROUP=/ci APP_HOST=app.invalid ADMIN_HOST=admin.invalid \
+            KAMAL_HOST=i-0 ECR_REGISTRY=example.invalid LOG_GROUP=/ci APP_HOST=app.invalid ADMIN_HOST=admin.invalid FILES_BUCKET=files.invalid \
               kamal config -c infra/kamal/deploy.yml -d "$d" >/dev/null
           done
