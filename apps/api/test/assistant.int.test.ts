@@ -196,7 +196,10 @@ describe("assistant", () => {
       price: 45_000,
       done: true,
     })
-    const today = new Date().toISOString().slice(0, 10)
+    // The clinic's day, not UTC's: the two differ for three hours after 21:00 UTC.
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Istanbul" }).format(
+      new Date(),
+    )
     const model = mockModel("clinicReport", { report: "treatments", from: today, to: today })
     const res = await client.post("/assistant/chat", ask("Bugün en çok ne yaptık?"))
     expect(res.status).toBe(200)
