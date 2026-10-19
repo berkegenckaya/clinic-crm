@@ -17,6 +17,24 @@ export async function setClinicContext(tx: Tx, clinicId: string): Promise<void> 
   await tx.execute(sql`select set_config('app.clinic_id', ${clinicId}, true)`)
 }
 
+/**
+ * Runs `fn` without the doctor patient scope (K-037), for checks that must
+ * see the whole calendar (overlaps, busy slots). Callers return no PHI.
+ */
+export async function withoutOwnScope<T>(tx: Tx, fn: () => Promise<T>): Promise<T> {
+  const res = await tx.execute<{ s: string | null }>(
+    sql`select current_setting('app.own_scope', true) as s`,
+  )
+  const prev = res.rows[0]?.s ?? ""
+  if (!prev) return fn()
+  await tx.execute(sql`select set_config('app.own_scope', '', true)`)
+  try {
+    return await fn()
+  } finally {
+    await tx.execute(sql`select set_config('app.own_scope', ${prev}, true)`)
+  }
+}
+
 /** New UUIDv7 from the database (same generator as column defaults). */
 export async function newId(tx: Tx): Promise<string> {
   const res = await tx.execute<{ id: string }>(sql`select uuidv7() as id`)
@@ -54,11 +72,15 @@ export class DbService implements OnModuleDestroy {
     const actorId =
       actor.type === "user" ? actor.userId : actor.type === "platform" ? actor.adminId : ""
     const clinic = clinicId ?? (actor.type === "platform" ? "" : (actor.clinicId ?? ""))
+    // K-037: restrictive RLS policies limit PHI to this doctor's care team.
+    const ownScope =
+      actor.type === "user" && actor.ownPatientsOnly && actor.membershipId ? actor.membershipId : ""
     return this.db.transaction(async (tx) => {
       await tx.execute(sql`select
         set_config('app.actor_type', ${actorType}, true),
         set_config('app.actor_id', ${actorId}, true),
-        set_config('app.clinic_id', ${clinic}, true)`)
+        set_config('app.clinic_id', ${clinic}, true),
+        set_config('app.own_scope', ${ownScope}, true)`)
       return fn(tx)
     })
   }

@@ -38,8 +38,8 @@ export class MessagingController {
 
   @RequirePermission("messages.send")
   @Get("status")
-  status() {
-    return this.messaging.status()
+  status(@CurrentActor() actor: ClinicScopedActor) {
+    return this.messaging.status(actor)
   }
 
   @RequirePermission("messages.send")

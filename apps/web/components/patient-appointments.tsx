@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Skeleton } from "@/components/ui/skeleton"
 import { api, qs } from "@/lib/api"
-import { addDays, formatDayTitle, STATUS_LABELS, timeOf, toDateParam } from "@/lib/calendar"
+import { addDays, formatDayTitle, STATUS_LABELS, timeOf, toDateParam, wall } from "@/lib/calendar"
 import type { Appointment } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
@@ -51,7 +51,7 @@ export function PatientAppointments({ patientId }: { patientId: string }) {
   return (
     <ul className="divide-y">
       {[...list.data].reverse().map((a) => {
-        const d = new Date(a.startsAt)
+        const d = wall(a.startsAt)
         return (
           <li key={a.id}>
             <Link

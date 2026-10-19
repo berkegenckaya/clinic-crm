@@ -207,8 +207,8 @@ export function FinancePrint() {
           ) : null}
           {a.summary.planned ? (
             <p className="text-xs text-muted-foreground">
-              Onaylı planlarda henüz yapılmamış {formatMoney(a.summary.planned)} tutarında tedavi
-              var; yapıldıkça borca eklenir.
+              Kabul edilen planlarda henüz yapılmamış {formatMoney(a.summary.planned)} tutarında
+              tedavi var; yapıldıkça borca eklenir.
             </p>
           ) : null}
         </Section>

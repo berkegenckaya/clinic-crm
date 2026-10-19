@@ -28,6 +28,7 @@ import { normalizePhone } from "../common/phone.js"
 import { ENV, type Env } from "../config/env.js"
 import { AuditService } from "../audit/audit.service.js"
 import { DbService, setClinicContext, type Tx } from "../db/db.service.js"
+import { invitationMail } from "../identity/mail-templates.js"
 import { MailService } from "../identity/mail.service.js"
 import { MembershipService } from "../identity/membership.service.js"
 import { PasswordService } from "../identity/password.service.js"
@@ -74,6 +75,8 @@ export class TenancyService {
         entityId: actor.clinicId,
         meta: { fields: Object.keys(input), settings: input.settings ?? null },
       })
+      // The doctor patient scope is part of the cached membership context.
+      if (input.settings) this.memberships.invalidateClinic(actor.clinicId)
       return c
     })
   }
@@ -263,14 +266,17 @@ export class TenancyService {
         entityId: inv!.id,
         meta: { role: input.role },
       })
-      return inv!
+      const [clinic] = await tx
+        .select({ name: clinics.name })
+        .from(clinics)
+        .where(eq(clinics.id, actor.clinicId))
+      return { ...inv!, clinicName: clinic?.name ?? "Klinik" }
     })
-    await this.mail.send({
-      to: input.email,
-      subject: "Kliniğe davet edildiniz",
-      text: `Daveti kabul etmek için: ${this.env.APP_ORIGIN}/invite?token=${token}`,
-    })
-    return invitation
+    const { clinicName, ...result } = invitation
+    await this.mail.send(
+      invitationMail(input.email, `${this.env.APP_ORIGIN}/invite?token=${token}`, clinicName),
+    )
+    return result
   }
 
   /**

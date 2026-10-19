@@ -232,3 +232,28 @@ export const DEFAULT_TREATMENT_CATALOG: ReadonlyArray<{
     [string, string, TreatmentScope] | [string, string, TreatmentScope, TreatmentEffect]
   )[]
 ).map(([category, name, scope, effect]) => ({ category, name, scope, effect: effect ?? null }))
+
+/**
+ * Patient who accepted a plan but has no upcoming appointment (K-039): the
+ * front desk calls them to book the remaining treatment.
+ */
+export type UnscheduledTreatmentPatient = {
+  patient: {
+    id: string
+    fileNo: number
+    firstName: string
+    lastName: string
+    phoneE164: string | null
+  }
+  /** Accepted plans with planned lines. */
+  plans: number
+  /** Planned lines and their net total (kuruş). */
+  items: number
+  amount: number
+  /** Oldest acceptance among those plans. */
+  approvedAt: string | null
+  doctorId: string | null
+  doctorName: string | null
+  /** Last completed appointment. */
+  lastVisit: string | null
+}

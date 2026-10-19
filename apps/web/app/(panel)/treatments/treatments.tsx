@@ -79,6 +79,7 @@ import { errorMessage } from "@/lib/errors"
 import { formatDate } from "@/lib/format"
 import type { Member } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { UnscheduledCard } from "./unscheduled-card"
 
 type Row = PlanItem & {
   createdAt: string
@@ -310,6 +311,7 @@ export function Treatments() {
   ) {
     const refresh = () => {
       queryClient.invalidateQueries({ queryKey: ["treatment-items"] })
+      queryClient.invalidateQueries({ queryKey: ["appointments", "unscheduled-plans"] })
       queryClient.invalidateQueries({ queryKey: ["clinical", r.patient.id] })
     }
     try {
@@ -404,7 +406,7 @@ export function Treatments() {
           title="Bekleyen tedaviler"
           icon={Hourglass}
           rows={pending.data}
-          footer="onaylı planlarda"
+          footer="kabul edilen planlarda"
           active={view === "pending"}
           onClick={() => setView("pending")}
         />
@@ -412,7 +414,7 @@ export function Treatments() {
           title="Teklif aşamasında"
           icon={FileText}
           rows={offer.data}
-          footer="taslak planlarda"
+          footer="hastanın kararı bekleniyor"
           active={view === "offer"}
           onClick={() => setView("offer")}
         />
@@ -425,6 +427,8 @@ export function Treatments() {
           onClick={() => setView("done")}
         />
       </div>
+
+      <UnscheduledCard doctorId={doctor} />
 
       <Card>
         <CardHeader className="grid gap-3">
@@ -701,7 +705,7 @@ export function Treatments() {
                                             status: "approved",
                                             version: r.plan.version,
                                           }),
-                                        `“${r.plan.name}” onaylandı`,
+                                        `“${r.plan.name}” kabul edildi`,
                                       )
                                     }
                                     onUndo={() =>
@@ -823,7 +827,7 @@ function RowActions({
         title="Hasta planı kabul etti"
         onClick={onApprove}
       >
-        <Check /> Onayla
+        <Check /> Kabul etti
       </Button>
     )
   return (

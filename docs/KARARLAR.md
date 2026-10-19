@@ -287,3 +287,41 @@ Kullanıcı kararı (2026-10-18): F1'in kalanı; sıra dosya/röntgen → içe a
 - **Tekrar yok:** yeni `patients.external_ref` (eski programdaki hasta no; migration `0014_patient_import`, klinik içinde tekil). Hasta eşleşmesi: hasta no → TC → telefon + ad. Randevu hastası: hasta no → telefon (+ad) → tam ad (tekse). Aynı hasta + aynı başlangıç saati olan randevu "zaten kayıtlı" sayılır. Aynı dosyayı iki kez yüklemek bir şey çoğaltmaz.
 - **Randevu:** saat klinik saat diliminde duvar saati olarak gelir, sunucu çevirir. Süre: süre sütunu, yoksa bitiş saati, yoksa 30 dk. Durum yazısı (geldi/gelmedi/iptal …) çevrilir; boşsa geçmiş → `completed`, gelecek → `scheduled`. Çakışma kontrolü yapılmaz (geçmiş kayıt). İsteğe bağlı "bulunamayan hastaları oluştur".
 - **Yer ve yetki:** Klinik ayarları → **İçe aktarma** (`clinic.settings.manage`: sahip, yönetici). `POST /imports/patients`, `POST /imports/appointments`. Her kayıt kendi `patient.create` / `appointment.create` audit'ini (`meta.imported`) ve toplu `import.*` satırını (yalnız sayılar) yazar.
+
+## K-037 Hekim "yalnız kendi hastaları" kapsamı (RLS)
+
+Kullanıcı kararı (2026-10-19): F1 bitirilecek. Klinik ayarındaki "Hekimler hangi hastaları görür?" seçeneği K-018'den beri arayüzde vardı ama uygulanmıyordu.
+
+- **Kendi hastası:** hekimin kaydettiği hasta + randevusunun ya da tedavi planının hekimi olduğu hastalar. Liste `app.patient_care_team` tablosunda tutulur. Tabloyu yalnız veritabanı tetikleyicileri doldurur: hasta oluşturan, randevu hekimi, plan hekimi. Bağlantı silinmez (migration `0015_doctor_patient_scope`, mevcut veri geri dolduruldu).
+- **Uygulama yeri veritabanı:** API, rolü `doctor` olan ve klinik ayarı `own` olan üye için `app.own_scope = membershipId` yazar (`MembershipService` önbelleği, ayar değişince klinik önbelleği temizlenir). `patients` ve hasta id'li tüm PHI tablolarında (randevu, bulgu, plan, ödeme, taksit planı, anamnez, dosya, mesaj) **RESTRICTIVE** politika `app.patient_in_scope(patient_id)` ister. Böylece liste, arama, rapor, asistan, her şey kendiliğinden sınırlanır.
+- `patient_care_team` RLS'i açık ama FORCE değil (K-006 istisnası, izolasyon testinde listelendi). Okuyan SECURITY DEFINER fonksiyonu sahibin yetkisiyle çalışır, böylece politika özyinelemeye girmez. `clinic_app` bu tabloya yazamaz.
+- **Takvim:** çakışma kontrolü kapsam dışında çalışır (`withoutOwnScope`, yalnız id/saat döner), başkasının hastasıyla çakışma sessiz kalmaz. Hekim takvimde diğer randevuları hasta bilgisi olmadan "Dolu" görür (`GET /appointments/busy`).
+- Yönetici ve sahip her zaman her şeyi görür. Asistan ve muhasebe etkilenmez.
+
+## K-038 Takvim: süre sürükleme, canlı güncelleme (SSE), klinik saat dilimi
+
+- **Süre:** randevu bloğunun alt kenarı sürüklenir, slot adımına oturur, sürerken yeni bitiş ve süre gösterilir. Kayıt `PATCH endsAt` ile yapılır, çakışma onayı aynen çalışır.
+- **Canlı güncelleme:** `GET /events` (SSE, `clinic.read`). Olay yalnız "ne değişti" bilgisini taşır (`{type:"appointments", branchId}`), hasta verisi taşımaz. Tarayıcı ilgili sorguları normal uçlardan yeniden çeker; doktor kapsamı ve izinler böylece korunur. Yayın Valkey pub/sub (`rt:clinic:<id>`) üzerinden yapılır, ikinci API örneğine hazırdır. Valkey yoksa olay yalnız aynı sürece gider. Akış 10 dakikada bir kapanır (iptal edilen oturum açık kalmasın); 25 sn'de bir ping gönderilir. Tarayıcı yeniden bağlanınca kaçan değişiklikler için bir kez yeniler.
+- **Saat dilimi:** takvim hesapları "duvar saati" Date'leriyle yapılır (`wall()` / `instant()`, `lib/calendar.ts`). Tarayıcının saat dilimi ne olursa olsun kliniğin saati gösterilir; yaz saati geçişleri de dahil test edildi. Klinik ayarlarına saat dilimi seçimi eklendi; API geçersiz IANA adını reddeder. Kapsam: takvim, randevu diyaloğu ve listeleri, hasta randevuları. Kasa ve finans günleri hâlâ tarayıcı gününü kullanır (Türkiye'deki kliniklerde aynıdır).
+
+## K-039 Odontogram devamı
+
+- **Bulgu düzenleme:** "Mevcut durum" listesinde satıra tıklayınca tür, yüzeyler ve not düzenlenir, silme de oradadır. `PATCH /findings/:id` zaten vardı.
+- **Diş aralığı (köprü):** Shift+tıklama ya da "Aralık seç" ile son tıklanan dişten bu dişe kadar aynı çenedeki tüm dişler seçilir. Köprü yine diş başına kalem olarak eklenir (üye başı fiyat), şema köprü bulgusunu bitişik dişlerde çizgiyle birleştirir.
+- **Plan durum adları:** Taslak/Onaylı/Reddedildi yerine **Teklif / Kabul etti / Kabul etmedi**. Veritabanı değerleri aynı kaldı (`draft/approved/rejected`).
+- **Kabul edildi, randevusu yok:** `GET /treatment-plans/unscheduled` (`clinical.read`). Listede kabul edilmiş planda bekleyen kalemi olup ileri tarihli `scheduled` randevusu olmayan hastalar, en eski kabulden başlayarak yer alır (bekleyen tutar, hekim, son geliş). Tedaviler sayfasında kart olarak (hekim filtresine uyar), hasta kartında plan üstünde uyarı olarak görünür. İkisinde de "Randevu ver" var (`BookAppointmentDialog`, plan hekimi önceden seçili). Teklif yazdırma ve imza alanı K-022'den beri vardı.
+
+## K-040 E-posta: Amazon SES
+
+- `MailService` `MAIL_FROM` varsa SESv2 `SendEmail` ile gönderir (EC2 rolü; IAM izni ve alan adı kimliği/DKIM Terraform'da zaten vardı). Yoksa development'ta loglar, testte bellekte tutar. **staging/production'da `MAIL_FROM` zorunlu** (API başlamaz). Kamal `MAIL_FROM` GitHub değişkeninden okur. İsteğe bağlı `SES_CONFIGURATION_SET`.
+- Gönderim hatası isteği düşürmez (davet/sıfırlama tekrar istenebilir). Log ve Sentry'ye yalnız e-posta türü ve hata adı yazılır, adres ve bağlantı yazılmaz.
+- Şablonlar (`mail-templates.ts`): doğrulama, şifre sıfırlama, davet (klinik adıyla). Hepsi düz metin + sade HTML, HTML'e giren değerler kaçışlanır.
+- Kalan iş (AWS kurulunca): SES sandbox çıkışı, bounce/complaint için configuration set + SNS.
+
+## K-041 SMS sağlayıcısı: kliniğin kendi Netgsm hesabı (hazırlık)
+
+- **Klinik başına hesap** (`clinic_integrations`, migration `0016_sms_integration`): Netgsm kullanıcı adı, onaylı başlık ve AES-GCM ile şifrelenmiş API şifresi. Şifre yalnız yazılır, API hiçbir zaman döndürmez. Ayar Klinik ayarları → **SMS** sekmesinde (`clinic.settings.manage`). "Test SMS'i gönder" kişinin kendi numarasına gider, hasta kaydı oluşturmaz, sonucu `verifiedAt` / `lastError` olarak saklar.
+- **Gönderim:** hesap açıksa İletişim'de SMS kanalı `queued` olarak kaydedilir ve commit'ten hemen sonra tek Netgsm isteğiyle (REST v2 `/sms/rest/v2/send`, Basic auth; alan adları Netgsm'in resmî SDK'sından doğrulandı) gönderilir. Satır `sent` (jobid → `provider_ref`) ya da `failed` (Netgsm kodu) olur. Türkçe karakter varsa `encoding: "tr"` gönderilir. Ticari amaçlar (kontrol çağrısı, doğum günü) `iysfilter: "11"`, diğerleri `"0"` ile gider. Yalnız TR cep numaraları (`+905…`) kabul edilir.
+- WhatsApp manuel kalır (Business API şablon onayı ister, ACIK_SORULAR #11).
+- Kuyruk ve yeniden deneme F3'te (BullMQ worker) gelecek. Şimdilik istek içinde, 15 sn zaman aşımıyla çalışıyor; 200 mesajlık toplu gönderim tek istek. Teslim raporu (`/sms/rest/v2/report`) sonraya kaldı.
+- Testler sahte bir Netgsm sunucusuyla çalışır (`NETGSM_API_URL`).

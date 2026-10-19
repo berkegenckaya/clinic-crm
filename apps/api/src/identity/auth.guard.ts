@@ -93,6 +93,7 @@ export class AuthGuard implements CanActivate {
         actor.clinicId = claims.cid
         actor.membershipId = m.membershipId
         actor.role = m.role
+        actor.ownPatientsOnly = m.ownPatientsOnly
         clinicStatus = m.clinicStatus
       }
     }

@@ -348,7 +348,7 @@ function ToothColumn({
   tooth: number
   state?: ToothState
   selection: Selection
-  onToggleTooth?: (t: number) => void
+  onToggleTooth?: (t: number, range: boolean) => void
   onToggleSurface?: (t: number, s: ToothSurface) => void
 }) {
   const upper = [1, 2, 5, 6].includes(Math.floor(tooth / 10))
@@ -378,11 +378,11 @@ function ToothColumn({
       aria-pressed={onToggleTooth ? selected : undefined}
       aria-label={`Diş ${tooth}`}
       title={describe(tooth, state)}
-      onClick={() => onToggleTooth?.(tooth)}
+      onClick={(e) => onToggleTooth?.(tooth, e.shiftKey)}
       onKeyDown={(e) => {
         if (onToggleTooth && (e.key === "Enter" || e.key === " ")) {
           e.preventDefault()
-          onToggleTooth(tooth)
+          onToggleTooth(tooth, e.shiftKey)
         }
       }}
       className={cn(
@@ -417,7 +417,7 @@ function Row({
   teeth: number[]
   states: Map<number, ToothState>
   selection: Selection
-  onToggleTooth?: (t: number) => void
+  onToggleTooth?: (t: number, range: boolean) => void
   onToggleSurface?: (t: number, s: ToothSurface) => void
 }) {
   const half = teeth.length / 2
@@ -446,7 +446,7 @@ export function Odontogram({
   layers: Layers
   primary: boolean
   selection: Selection
-  onToggleTooth?: (t: number) => void
+  onToggleTooth?: (t: number, range: boolean) => void
   onToggleSurface?: (t: number, s: ToothSurface) => void
 }) {
   const states = toothStates(findings, items, layers)

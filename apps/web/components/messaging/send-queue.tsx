@@ -15,7 +15,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { api } from "@/lib/api"
-import { errorMessage } from "@/lib/errors"
+import { errorMessage, smsErrorText } from "@/lib/errors"
 import { formatPhone } from "@/lib/format"
 import { CHANNEL_LABELS, STATUS_LABELS, useRefreshMessages } from "@/lib/messaging"
 
@@ -33,6 +33,9 @@ export function SendQueue({
   const refresh = useRefreshMessages()
   const [rows, setRows] = useState(initial)
   const done = rows.filter((r) => r.status !== "prepared").length
+  // SMS through the clinic's provider (K-041) arrive already sent or failed.
+  const automatic = rows.every((r) => r.provider !== "manual")
+  const failed = rows.filter((r) => r.status === "failed").length
   const set = async (m: MessageRecord, status: "sent" | "cancelled") => {
     try {
       const next = await api.patch<MessageRecord>(`/messages/${m.id}`, { status })
@@ -47,10 +50,19 @@ export function SendQueue({
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Mesajları gönderin</DialogTitle>
+          <DialogTitle>{automatic ? "SMS gönderimi" : "Mesajları gönderin"}</DialogTitle>
           <DialogDescription>
-            Her mesaj {CHANNEL_LABELS[rows[0]?.channel ?? "whatsapp"]}&apos;ta metni hazır açılır;
-            orada gönder&apos;e basın. {done}/{rows.length} tamamlandı.
+            {automatic ? (
+              <>
+                {rows.length - failed} SMS gönderildi
+                {failed ? `, ${failed} gönderilemedi` : ""}.
+              </>
+            ) : (
+              <>
+                Her mesaj {CHANNEL_LABELS[rows[0]?.channel ?? "whatsapp"]}&apos;ta metni hazır
+                açılır; orada gönder&apos;e basın. {done}/{rows.length} tamamlandı.
+              </>
+            )}
           </DialogDescription>
         </DialogHeader>
         <ul className="grid gap-2">
@@ -64,7 +76,15 @@ export function SendQueue({
                   </span>
                 </span>
                 {m.status === "prepared" ? null : (
-                  <Badge variant={m.status === "sent" ? "secondary" : "outline"}>
+                  <Badge
+                    variant={
+                      m.status === "sent"
+                        ? "secondary"
+                        : m.status === "failed"
+                          ? "destructive"
+                          : "outline"
+                    }
+                  >
                     {STATUS_LABELS[m.status]}
                   </Badge>
                 )}
@@ -72,6 +92,9 @@ export function SendQueue({
               <p className="line-clamp-3 text-sm whitespace-pre-line text-muted-foreground">
                 {m.body}
               </p>
+              {m.status === "failed" && m.error ? (
+                <p className="text-xs text-destructive">{smsErrorText(m.error)}</p>
+              ) : null}
               {m.status === "prepared" && m.link ? (
                 <div className="flex gap-2">
                   <Button asChild size="sm" className="h-8">

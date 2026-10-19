@@ -60,6 +60,10 @@ import { ClinicAccountService } from "./platform/clinic-account.service.js"
 import { TenancyController } from "./tenancy/tenancy.controller.js"
 import { TenancyService } from "./tenancy/tenancy.service.js"
 import { ValkeyService } from "./valkey/valkey.service.js"
+import { SmsController } from "./messaging/sms/sms.controller.js"
+import { SmsService } from "./messaging/sms/sms.service.js"
+import { RealtimeController } from "./realtime/realtime.controller.js"
+import { RealtimeService } from "./realtime/realtime.service.js"
 
 /** Infrastructure every module may use. */
 @Global()
@@ -70,6 +74,7 @@ class CoreModule {
       { provide: ENV, useValue: env },
       DbService,
       ValkeyService,
+      RealtimeService,
       AuditService,
       // Read by the guard on every clinic request (K-034).
       ClinicAccountService,
@@ -177,8 +182,8 @@ class ReportsModule {}
 
 @Module({
   imports: [FinanceModule],
-  controllers: [MessagingController],
-  providers: [MessagingService],
+  controllers: [MessagingController, SmsController],
+  providers: [MessagingService, SmsService],
   exports: [MessagingService],
 })
 class MessagingModule {}
@@ -206,6 +211,9 @@ class MessagingModule {}
 })
 class AssistantModule {}
 
+@Module({ controllers: [RealtimeController] })
+class RealtimeModule {}
+
 @Module({ controllers: [HealthController] })
 class HealthModule {}
 
@@ -232,6 +240,7 @@ export class AppModule {
         InventoryModule,
         MessagingModule,
         AssistantModule,
+        RealtimeModule,
         PlatformModule,
         HealthModule,
       ],

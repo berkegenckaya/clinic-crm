@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm"
-import { boolean, check, foreignKey, index, text, uuid } from "drizzle-orm/pg-core"
-import { app, createdAt, id, tstz, updatedAt } from "./_common.js"
+import { boolean, check, foreignKey, index, text, unique, uuid } from "drizzle-orm/pg-core"
+import { app, bytea, createdAt, id, tstz, updatedAt } from "./_common.js"
 import { users } from "./identity.js"
 import { patients } from "./patients.js"
 import { clinics, memberships } from "./tenancy.js"
@@ -103,5 +103,42 @@ export const messages = app.table(
       "messages_status_check",
       sql`${t.status} in ('prepared', 'queued', 'sent', 'failed', 'cancelled')`,
     ),
+  ],
+)
+
+export const SMS_PROVIDERS = ["netgsm"] as const
+export type SmsProviderName = (typeof SMS_PROVIDERS)[number]
+
+/**
+ * A clinic's own SMS account (K-041): Netgsm user, sender header and the
+ * password encrypted with DATA_ENCRYPTION_KEY. One row per kind. Tenant data;
+ * the secret never leaves the API.
+ */
+export const clinicIntegrations = app.table(
+  "clinic_integrations",
+  {
+    id: id(),
+    clinicId: uuid("clinic_id")
+      .notNull()
+      .references(() => clinics.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<"sms">().notNull(),
+    provider: text("provider").$type<SmsProviderName>().notNull(),
+    username: text("username").notNull(),
+    /** Sender name (başlık) approved by the provider. */
+    header: text("header").notNull(),
+    secret: bytea("secret").notNull(),
+    isEnabled: boolean("is_enabled").notNull().default(false),
+    /** Last successful test message. */
+    verifiedAt: tstz("verified_at"),
+    /** Provider error code of the last failed call, for the settings screen. */
+    lastError: text("last_error"),
+    updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("clinic_integrations_clinic_id_kind_key").on(t.clinicId, t.kind),
+    check("clinic_integrations_kind_check", sql`${t.kind} in ('sms')`),
+    check("clinic_integrations_provider_check", sql`${t.provider} in ('netgsm')`),
   ],
 )

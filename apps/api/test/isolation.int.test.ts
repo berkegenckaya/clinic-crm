@@ -25,7 +25,7 @@ describe("database guarantees", () => {
       where n.nspname = 'app' and c.relkind in ('r', 'p') and not c.relispartition`)
     expect(rows.length).toBeGreaterThan(5)
     // Read by SECURITY DEFINER lookups before a clinic is selected; RLS still applies to clinic_app.
-    const NOT_FORCED = new Set(["support_access_grants", "invitations"])
+    const NOT_FORCED = new Set(["support_access_grants", "invitations", "patient_care_team"])
     for (const r of rows) {
       expect(r.enabled, r.table).toBe(true)
       if (!NOT_FORCED.has(r.table)) expect(r.forced, r.table).toBe(true)

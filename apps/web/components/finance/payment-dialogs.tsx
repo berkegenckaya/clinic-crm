@@ -194,8 +194,8 @@ export function PaymentDialog({
               />
               {s && s.planned > 0 && f.kind === "payment" ? (
                 <FieldDescription>
-                  Onaylı planlarda henüz yapılmamış {formatMoney(s.planned)} var; fazlası avans
-                  olarak kalır.
+                  Kabul edilen planlarda henüz yapılmamış {formatMoney(s.planned)} var; fazlası
+                  avans olarak kalır.
                 </FieldDescription>
               ) : null}
             </Field>

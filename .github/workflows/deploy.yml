@@ -41,6 +41,7 @@ jobs:
       APP_HOST: ${{ vars.APP_HOST }}
       ADMIN_HOST: ${{ vars.ADMIN_HOST }}
       FILES_BUCKET: ${{ vars.FILES_BUCKET }}
+      MAIL_FROM: ${{ vars.MAIL_FROM }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/kamal-setup
@@ -77,6 +78,7 @@ jobs:
       APP_HOST: ${{ vars.APP_HOST }}
       ADMIN_HOST: ${{ vars.ADMIN_HOST }}
       FILES_BUCKET: ${{ vars.FILES_BUCKET }}
+      MAIL_FROM: ${{ vars.MAIL_FROM }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/kamal-setup
@@ -113,6 +115,7 @@ jobs:
       APP_HOST: ${{ vars.APP_HOST }}
       ADMIN_HOST: ${{ vars.ADMIN_HOST }}
       FILES_BUCKET: ${{ vars.FILES_BUCKET }}
+      MAIL_FROM: ${{ vars.MAIL_FROM }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/kamal-setup

@@ -83,7 +83,16 @@ export class ImportsService {
     })
   }
 
-  appointmentsBatch(
+  async appointmentsBatch(
+    actor: ClinicScopedActor,
+    input: ImportAppointmentsInput,
+  ): Promise<ImportResult> {
+    const result = await this.appointmentsBatchTx(actor, input)
+    if (!input.dryRun && result.created) this.appointments.notifyChanged(actor)
+    return result
+  }
+
+  private appointmentsBatchTx(
     actor: ClinicScopedActor,
     input: ImportAppointmentsInput,
   ): Promise<ImportResult> {

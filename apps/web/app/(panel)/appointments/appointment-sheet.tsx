@@ -36,7 +36,7 @@ import {
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { useCan } from "@/hooks/use-me"
 import { api } from "@/lib/api"
-import { formatDayTitle, STATUS_LABELS, timeOf } from "@/lib/calendar"
+import { formatDayTitle, STATUS_LABELS, timeOf, wall } from "@/lib/calendar"
 import { errorMessage } from "@/lib/errors"
 import { formatPhone } from "@/lib/format"
 import type { Appointment, AppointmentStatus, Unit } from "@/lib/types"
@@ -106,9 +106,7 @@ export function AppointmentSheet({
             <div className="grid gap-5 px-4">
               <div className="grid gap-3">
                 <Row icon={CalendarClock}>
-                  <span className="first-letter:uppercase">
-                    {formatDayTitle(new Date(a.startsAt))}
-                  </span>
+                  <span className="first-letter:uppercase">{formatDayTitle(wall(a.startsAt))}</span>
                   <span className="block text-muted-foreground">
                     {timeOf(a.startsAt)} – {timeOf(a.endsAt)}
                   </span>

@@ -7,6 +7,7 @@ import {
   index,
   integer,
   jsonb,
+  primaryKey,
   smallint,
   text,
   unique,
@@ -14,7 +15,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core"
 import { app, bytea, createdAt, id, tstz, updatedAt } from "./_common.js"
-import { clinics } from "./tenancy.js"
+import { clinics, memberships } from "./tenancy.js"
 import { users } from "./identity.js"
 
 export const patients = app.table(
@@ -160,5 +161,34 @@ export const patientFiles = app.table(
       sql`${t.kind} in ('xray_panoramic', 'xray_periapical', 'xray_bitewing', 'xray_cephalometric', 'cbct', 'photo_intraoral', 'photo_extraoral', 'scan', 'document', 'consent', 'lab', 'other')`,
     ),
     check("patient_files_status_check", sql`${t.status} in ('pending', 'ready')`),
+  ],
+)
+
+/**
+ * Which doctors a patient belongs to, for the "doctors see only their own
+ * patients" clinic setting (K-037). Filled by database triggers only (patient
+ * created by, appointment or treatment plan doctor); links are never removed.
+ * RLS is enabled but not forced so the SECURITY DEFINER check can read it.
+ */
+export const patientCareTeam = app.table(
+  "patient_care_team",
+  {
+    clinicId: uuid("clinic_id").notNull(),
+    patientId: uuid("patient_id").notNull(),
+    membershipId: uuid("membership_id").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.clinicId, t.membershipId, t.patientId] }),
+    foreignKey({
+      name: "patient_care_team_patient_fk",
+      columns: [t.clinicId, t.patientId],
+      foreignColumns: [patients.clinicId, patients.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "patient_care_team_membership_fk",
+      columns: [t.clinicId, t.membershipId],
+      foreignColumns: [memberships.clinicId, memberships.id],
+    }).onDelete("cascade"),
   ],
 )

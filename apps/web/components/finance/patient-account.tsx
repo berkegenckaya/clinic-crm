@@ -184,7 +184,7 @@ export function PatientAccount({
         <Stat
           label="Planlanan (yapılmamış)"
           value={formatMoney(s.planned)}
-          hint="Onaylı planlarda; borca girmez"
+          hint="Kabul edilen planlarda; borca girmez"
         />
       </div>
 

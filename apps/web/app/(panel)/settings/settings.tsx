@@ -24,6 +24,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { ImportWizard } from "@/components/import/import-wizard"
+import { SmsSettings } from "@/components/messaging/sms-settings"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useCan } from "@/hooks/use-me"
 import { api } from "@/lib/api"
@@ -38,10 +39,12 @@ function ClinicForm({ clinic, canEdit }: { clinic: Clinic; canEdit: boolean }) {
   const [name, setName] = useState(clinic.name)
   const [scope, setScope] = useState(clinic.settings.doctorPatientScope ?? "all")
   const [slot, setSlot] = useState(String(clinic.settings.slotMinutes ?? 15))
+  const [timezone, setTimezone] = useState(clinic.timezone)
   const save = useMutation({
     mutationFn: () =>
       api.patch<Clinic>("/clinic", {
         name: name.trim(),
+        timezone,
         settings: { doctorPatientScope: scope, slotMinutes: Number(slot) },
       }),
     onSuccess: (c) => {
@@ -56,7 +59,7 @@ function ClinicForm({ clinic, canEdit }: { clinic: Clinic; canEdit: boolean }) {
     <Card>
       <CardHeader>
         <CardTitle>Klinik bilgileri</CardTitle>
-        <CardDescription>Saat dilimi: {clinic.timezone}</CardDescription>
+        <CardDescription>Ad, takvim ve hekim erişimi.</CardDescription>
       </CardHeader>
       <CardContent>
         <form
@@ -78,6 +81,28 @@ function ClinicForm({ clinic, canEdit }: { clinic: Clinic; canEdit: boolean }) {
               />
             </Field>
             <Field>
+              <FieldLabel htmlFor="c-tz">Saat dilimi</FieldLabel>
+              <Select value={timezone} onValueChange={setTimezone} disabled={!canEdit}>
+                <SelectTrigger id="c-tz" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {(TIME_ZONES.some((z) => z.id === timezone)
+                    ? TIME_ZONES
+                    : [...TIME_ZONES, { id: timezone, label: timezone }]
+                  ).map((z) => (
+                    <SelectItem key={z.id} value={z.id}>
+                      {z.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <FieldDescription>
+                Takvim ve randevu saatleri bu saat dilimine göre gösterilir; bilgisayarın saat ayarı
+                farklı olsa da değişmez.
+              </FieldDescription>
+            </Field>
+            <Field>
               <FieldLabel htmlFor="c-scope">Hekimler hangi hastaları görür?</FieldLabel>
               <Select
                 value={scope}
@@ -93,7 +118,9 @@ function ClinicForm({ clinic, canEdit }: { clinic: Clinic; canEdit: boolean }) {
                 </SelectContent>
               </Select>
               <FieldDescription>
-                Yönetici ve klinik sahibi her zaman tüm hastaları görür.
+                Kendi hastası: hekimin kaydettiği, randevusu ya da tedavi planı olan hastalar.
+                Takvimde diğer randevular yalnız &ldquo;Dolu&rdquo; olarak görünür. Yönetici ve
+                klinik sahibi her zaman tüm hastaları görür.
               </FieldDescription>
             </Field>
             <Field>
@@ -126,6 +153,16 @@ function ClinicForm({ clinic, canEdit }: { clinic: Clinic; canEdit: boolean }) {
     </Card>
   )
 }
+
+const TIME_ZONES = [
+  { id: "Europe/Istanbul", label: "Türkiye (İstanbul, UTC+3)" },
+  { id: "Asia/Nicosia", label: "Kıbrıs (Lefkoşa)" },
+  { id: "Asia/Baku", label: "Azerbaycan (Bakü, UTC+4)" },
+  { id: "Europe/Berlin", label: "Almanya (Berlin)" },
+  { id: "Europe/Amsterdam", label: "Hollanda (Amsterdam)" },
+  { id: "Europe/London", label: "Birleşik Krallık (Londra)" },
+  { id: "Asia/Dubai", label: "BAE (Dubai, UTC+4)" },
+]
 
 /** AI assistant on/off (K-026): off by default because data goes to the model provider. */
 function AssistantSettings({ clinic, canEdit }: { clinic: Clinic; canEdit: boolean }) {
@@ -338,16 +375,20 @@ export function Settings() {
     <>
       <PageHeader
         title="Klinik ayarları"
-        description="Klinik bilgileri, tedavi kataloğu, destek erişimi ve kayıt geçmişi."
+        description="Klinik bilgileri, tedavi kataloğu, SMS hesabı, destek erişimi ve kayıt geçmişi."
       />
       <Tabs defaultValue={tab} className="max-w-4xl">
-        <TabsList>
-          <TabsTrigger value="general">Genel</TabsTrigger>
-          {canCatalog ? <TabsTrigger value="catalog">Tedavi kataloğu</TabsTrigger> : null}
-          {canEdit ? <TabsTrigger value="import">İçe aktarma</TabsTrigger> : null}
-          {canSupport ? <TabsTrigger value="support">Destek erişimi</TabsTrigger> : null}
-          {canAudit ? <TabsTrigger value="audit">Kayıt geçmişi</TabsTrigger> : null}
-        </TabsList>
+        {/* Six tabs do not fit a phone: the strip scrolls instead of the page. */}
+        <div className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
+          <TabsList>
+            <TabsTrigger value="general">Genel</TabsTrigger>
+            {canCatalog ? <TabsTrigger value="catalog">Tedavi kataloğu</TabsTrigger> : null}
+            {canEdit ? <TabsTrigger value="import">İçe aktarma</TabsTrigger> : null}
+            {canEdit ? <TabsTrigger value="sms">SMS</TabsTrigger> : null}
+            {canSupport ? <TabsTrigger value="support">Destek erişimi</TabsTrigger> : null}
+            {canAudit ? <TabsTrigger value="audit">Kayıt geçmişi</TabsTrigger> : null}
+          </TabsList>
+        </div>
         <TabsContent value="general" className="mt-4">
           {clinic.data ? (
             <div className="grid gap-4">
@@ -366,6 +407,11 @@ export function Settings() {
         {canEdit ? (
           <TabsContent value="import" className="mt-4">
             <ImportWizard />
+          </TabsContent>
+        ) : null}
+        {canEdit ? (
+          <TabsContent value="sms" className="mt-4">
+            <SmsSettings />
           </TabsContent>
         ) : null}
         {canSupport ? (

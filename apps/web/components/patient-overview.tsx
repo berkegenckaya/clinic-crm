@@ -18,7 +18,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import { api } from "@/lib/api"
 import { anamnesisAlerts } from "@/lib/anamnesis"
-import { formatDayTitle, STATUS_LABELS, timeOf, toDateParam } from "@/lib/calendar"
+import { formatDayTitle, STATUS_LABELS, timeOf, toDateParam, wall } from "@/lib/calendar"
 import { formatMoney, itemLocation, itemNet, type TreatmentPlan } from "@/lib/clinical"
 import { formatDate } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -196,10 +196,10 @@ export function AppointmentOverview({
       <span className="text-xs text-muted-foreground">{label}</span>
       {a ? (
         <Link
-          href={`/appointments?view=day&date=${toDateParam(new Date(a.startsAt))}`}
+          href={`/appointments?view=day&date=${toDateParam(wall(a.startsAt))}`}
           className="hover:underline"
         >
-          <span className="first-letter:uppercase">{formatDayTitle(new Date(a.startsAt))}</span>{" "}
+          <span className="first-letter:uppercase">{formatDayTitle(wall(a.startsAt))}</span>{" "}
           <span className="tabular-nums">{timeOf(a.startsAt)}</span>
           <span className="block text-xs text-muted-foreground">
             {[a.title, a.doctorName, a.status !== "scheduled" ? STATUS_LABELS[a.status] : null]

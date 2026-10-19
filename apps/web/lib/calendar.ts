@@ -1,9 +1,81 @@
 import type { AppointmentStatus, WorkingHours } from "./types"
 
-// Calendar math in the browser's local time. Clinics are in Türkiye (fixed
-// UTC+3); a clinic-timezone aware grid is in docs/BACKLOG.md.
+// Calendar math works on "wall clock" dates: Date objects whose *local*
+// fields show the clinic's time (K-038). `wall()` turns an instant from the
+// API into one, `instant()` turns it back before sending. When the browser is
+// in the clinic's time zone both are the identity.
 
 export const DAY_MS = 86_400_000
+
+let clinicZone: string | null = null
+const zoneFormats = new Map<string, Intl.DateTimeFormat>()
+
+/** Set once the clinic is known (panel shell); null = browser time zone. */
+export function setClinicTimeZone(tz: string | null | undefined) {
+  const browser = Intl.DateTimeFormat().resolvedOptions().timeZone
+  clinicZone = tz && tz !== browser ? tz : null
+}
+
+function zoneFormat(tz: string) {
+  let f = zoneFormats.get(tz)
+  if (!f) {
+    f = new Intl.DateTimeFormat("en-US", {
+      timeZone: tz,
+      hourCycle: "h23",
+      year: "numeric",
+      month: "numeric",
+      day: "numeric",
+      hour: "numeric",
+      minute: "numeric",
+      second: "numeric",
+    })
+    zoneFormats.set(tz, f)
+  }
+  return f
+}
+
+/** Clinic wall-clock fields of an instant, as UTC milliseconds. */
+function zoneFields(tz: string, ms: number): number {
+  const p: Record<string, number> = {}
+  for (const part of zoneFormat(tz).formatToParts(new Date(ms)))
+    if (part.type !== "literal") p[part.type] = Number(part.value)
+  return Date.UTC(p.year!, p.month! - 1, p.day!, p.hour!, p.minute!, p.second!)
+}
+
+/** An API instant (ISO string or Date) as a clinic wall-clock date. */
+export function wall(value: string | Date | number): Date {
+  const ms = typeof value === "string" ? Date.parse(value) : +value
+  if (!clinicZone) return new Date(ms)
+  const f = new Date(zoneFields(clinicZone, ms))
+  return new Date(
+    f.getUTCFullYear(),
+    f.getUTCMonth(),
+    f.getUTCDate(),
+    f.getUTCHours(),
+    f.getUTCMinutes(),
+    f.getUTCSeconds(),
+  )
+}
+
+/** A clinic wall-clock date back to the real instant (for the API). */
+export function instant(d: Date): Date {
+  if (!clinicZone) return d
+  const target = Date.UTC(
+    d.getFullYear(),
+    d.getMonth(),
+    d.getDate(),
+    d.getHours(),
+    d.getMinutes(),
+    d.getSeconds(),
+  )
+  // Two passes settle offsets around DST changes.
+  let ms = target - (zoneFields(clinicZone, target) - target)
+  ms = target - (zoneFields(clinicZone, ms) - ms)
+  return new Date(ms)
+}
+
+/** Now, on the clinic's wall clock. */
+export const wallNow = () => wall(Date.now())
 
 export const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate())
 export const addDays = (d: Date, n: number) =>
@@ -20,7 +92,7 @@ export const toDateParam = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
 export function fromDateParam(s: string | null): Date {
   const m = s ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(s) : null
-  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : startOfDay(new Date())
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : startOfDay(wallNow())
 }
 
 export const hhmm = (minutes: number) =>
@@ -29,7 +101,7 @@ export const parseHhmm = (s: string) => {
   const [h, m] = s.split(":").map(Number)
   return (h ?? 0) * 60 + (m ?? 0)
 }
-export const timeOf = (iso: string) => hhmm(minutesOfDay(new Date(iso)))
+export const timeOf = (iso: string) => hhmm(minutesOfDay(wall(iso)))
 
 const dayTitleFmt = new Intl.DateTimeFormat("tr-TR", {
   weekday: "long",

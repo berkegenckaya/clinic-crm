@@ -16,6 +16,8 @@ const MESSAGES: Record<string, string> = {
   CLINIC_SUSPENDED: "Klinik hesabı askıya alınmış. Lütfen destek ile iletişime geçin.",
   CLINIC_NOT_SELECTED: "Lütfen bir klinik seçin.",
   NOT_A_MEMBER: "Bu kliniğin üyesi değilsiniz.",
+  SMS_PASSWORD_REQUIRED: "SMS hesabının şifresini girin.",
+  SMS_NOT_CONFIGURED: "Önce SMS hesabını kaydedin.",
   VERSION_CONFLICT:
     "Kayıt siz düzenlerken başka biri tarafından değiştirildi. Sayfayı yenileyip tekrar deneyin.",
   NATIONAL_ID_EXISTS: "Bu TC kimlik numarasıyla kayıtlı bir hasta var.",
@@ -34,8 +36,9 @@ const MESSAGES: Record<string, string> = {
   INVALID_CATALOG_ITEM: "Seçilen tedavi katalogda yok ya da pasif.",
   INVALID_LOCATION: "Bu tedavi için diş, yüzey veya çene seçin.",
   PLAN_LOCKED:
-    "Bu plan kilitli: reddedilen planlar düzenlenemez, onaylı plandan kalem silinemez (iptal edin).",
-  PLAN_NOT_APPROVED: "Tedaviyi yapıldı olarak işaretlemek için önce planı onaylayın.",
+    "Bu plan kilitli: kabul edilmeyen planlar düzenlenemez, kabul edilen plandan kalem silinemez (iptal edin).",
+  PLAN_NOT_APPROVED:
+    "Tedaviyi yapıldı olarak işaretlemek için önce planı “kabul etti” olarak işaretleyin.",
   PLAN_HAS_DONE_ITEMS: "Planda yapılmış tedavi var; önce onları geri alın.",
   ITEM_NOT_PLANNED: "Yalnız planlanan tedavilerin fiyatı ve indirimi değiştirilebilir.",
   DISCOUNT_TOO_HIGH: "İndirim, tedavi fiyatından büyük olamaz.",
@@ -67,7 +70,28 @@ const MESSAGES: Record<string, string> = {
   HTTP_429: "Çok fazla deneme yaptınız. Biraz bekleyip tekrar deneyin.",
 }
 
+/** Netgsm / SMS delivery codes (K-041), shown on failed messages and in SMS settings. */
+export const SMS_ERRORS: Record<string, string> = {
+  "20": "Mesaj metni hatalı ya da çok uzun.",
+  "30": "SMS kullanıcı adı veya şifresi hatalı ya da hesabın API izni yok.",
+  "40": "SMS başlığı sağlayıcıda tanımlı değil.",
+  "50": "Hesap İYS kontrollü gönderime açık değil.",
+  "51": "Hesapta İYS marka bilgisi bulunamadı.",
+  "70": "Sağlayıcı isteği kabul etmedi (eksik ya da hatalı bilgi).",
+  "80": "SMS gönderim limiti aşıldı.",
+  "85": "Aynı numaraya kısa sürede çok fazla SMS gönderildi.",
+  "100": "SMS sağlayıcısında sistem hatası. Biraz sonra tekrar deneyin.",
+  "101": "SMS sağlayıcısında sistem hatası. Biraz sonra tekrar deneyin.",
+  NETWORK: "SMS sağlayıcısına ulaşılamadı.",
+  UNSUPPORTED_NUMBER: "Yalnız Türkiye cep telefonu numaralarına SMS gönderilebilir.",
+  SMS_NOT_CONFIGURED: "SMS hesabı ayarlanmamış.",
+}
+export const smsErrorText = (code: string | null | undefined) =>
+  code ? (SMS_ERRORS[code] ?? `SMS gönderilemedi (kod ${code}).`) : ""
+
 export function errorMessage(e: unknown): string {
+  if (e instanceof ApiError && e.code.startsWith("SMS_PROVIDER_"))
+    return smsErrorText(e.code.slice("SMS_PROVIDER_".length))
   if (e instanceof ApiError) return MESSAGES[e.code] ?? "Bir hata oluştu. Lütfen tekrar deneyin."
   return "Sunucuya ulaşılamadı. Bağlantınızı kontrol edin."
 }

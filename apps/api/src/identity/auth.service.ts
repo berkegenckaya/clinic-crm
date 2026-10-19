@@ -18,6 +18,7 @@ import { AuditService } from "../audit/audit.service.js"
 import { CatalogService } from "../clinical/catalog.service.js"
 import { DbService, newId, setClinicContext } from "../db/db.service.js"
 import { ClinicAccountService } from "../platform/clinic-account.service.js"
+import { resetPasswordMail, verifyEmailMail } from "./mail-templates.js"
 import { MailService } from "./mail.service.js"
 import { MembershipService } from "./membership.service.js"
 import { LOCK_MINUTES, MAX_FAILED_LOGINS, PasswordService } from "./password.service.js"
@@ -378,11 +379,10 @@ export class AuthService {
       }),
     )
     const path = purpose === "verify_email" ? "verify-email" : "reset-password"
-    await this.mail.send({
-      to: email,
-      subject: purpose === "verify_email" ? "E-posta adresinizi doğrulayın" : "Şifre sıfırlama",
-      text: `${this.env.APP_ORIGIN}/${path}?token=${token}`,
-    })
+    const url = `${this.env.APP_ORIGIN}/${path}?token=${token}`
+    await this.mail.send(
+      purpose === "verify_email" ? verifyEmailMail(email, url) : resetPasswordMail(email, url),
+    )
   }
 
   private async consumeEmailToken(token: string, purpose: string): Promise<string> {

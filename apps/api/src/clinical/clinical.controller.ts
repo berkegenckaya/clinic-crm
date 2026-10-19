@@ -185,6 +185,13 @@ export class ClinicalController {
     return this.clinical.discountPlan(actor, id, body)
   }
 
+  /** Accepted plans whose patient has no upcoming appointment (K-039). */
+  @RequirePermission("clinical.read")
+  @Get("treatment-plans/unscheduled")
+  unscheduled(@CurrentActor() actor: ClinicScopedActor) {
+    return this.clinical.unscheduled(actor)
+  }
+
   @RequirePermission("clinical.read")
   @Get("treatment-plan-items")
   listItems(

@@ -9,7 +9,8 @@ import { appointments, memberships, patients, units, users } from "@clinic/db"
 import type { ClinicScopedActor } from "../common/actor.js"
 import { badRequest, conflict, notFound } from "../common/errors.js"
 import { AuditService } from "../audit/audit.service.js"
-import { DbService, type Tx } from "../db/db.service.js"
+import { DbService, type Tx, withoutOwnScope } from "../db/db.service.js"
+import { RealtimeService } from "../realtime/realtime.service.js"
 
 /** Statuses that occupy the chair/doctor; cancelled and no-show free the slot. */
 const BLOCKING = ["scheduled", "completed"] as const
@@ -53,7 +54,21 @@ export class AppointmentsService {
   constructor(
     private readonly db: DbService,
     private readonly audit: AuditService,
+    private readonly realtime: RealtimeService,
   ) {}
+
+  /** Runs a calendar write and tells open calendars once it committed (K-038). */
+  private async changed<T extends { branchId: string } | void>(
+    actor: ClinicScopedActor,
+    work: Promise<T>,
+  ): Promise<T> {
+    const result = await work
+    this.realtime.publish(actor.clinicId, {
+      type: "appointments",
+      branchId: result ? result.branchId : undefined,
+    })
+    return result
+  }
 
   private select(tx: Tx) {
     return tx
@@ -90,6 +105,36 @@ export class AppointmentsService {
     )
   }
 
+  /**
+   * Occupied slots without patient data, for doctors limited to their own
+   * patients (K-037): the calendar shows other bookings as "busy".
+   */
+  busy(actor: ClinicScopedActor, input: ListAppointmentsInput) {
+    return this.db.tx(actor, (tx) =>
+      withoutOwnScope(tx, () =>
+        tx
+          .select({
+            id: appointments.id,
+            unitId: appointments.unitId,
+            doctorId: appointments.doctorId,
+            startsAt: appointments.startsAt,
+            endsAt: appointments.endsAt,
+          })
+          .from(appointments)
+          .where(
+            and(
+              inArray(appointments.status, [...BLOCKING]),
+              lt(appointments.startsAt, new Date(input.to)),
+              gt(appointments.endsAt, new Date(input.from)),
+              input.branchId ? eq(appointments.branchId, input.branchId) : undefined,
+            ),
+          )
+          .orderBy(asc(appointments.startsAt))
+          .limit(2000),
+      ),
+    )
+  }
+
   get(actor: ClinicScopedActor, id: string) {
     return this.db.tx(actor, async (tx) => {
       const [a] = await this.select(tx).where(eq(appointments.id, id))
@@ -99,6 +144,10 @@ export class AppointmentsService {
   }
 
   create(actor: ClinicScopedActor, input: CreateAppointmentInput) {
+    return this.changed(actor, this.createTx(actor, input))
+  }
+
+  private createTx(actor: ClinicScopedActor, input: CreateAppointmentInput) {
     return this.db.tx(actor, async (tx) => {
       const unit = await this.unit(tx, input.unitId)
       await this.assertPatient(tx, input.patientId)
@@ -139,6 +188,10 @@ export class AppointmentsService {
   }
 
   update(actor: ClinicScopedActor, id: string, input: UpdateAppointmentInput) {
+    return this.changed(actor, this.updateTx(actor, id, input))
+  }
+
+  private updateTx(actor: ClinicScopedActor, id: string, input: UpdateAppointmentInput) {
     return this.db.tx(actor, async (tx) => {
       const [current] = await tx.select().from(appointments).where(eq(appointments.id, id))
       if (!current) throw notFound()
@@ -197,6 +250,15 @@ export class AppointmentsService {
   }
 
   remove(actor: ClinicScopedActor, id: string) {
+    return this.changed(actor, this.removeTx(actor, id))
+  }
+
+  /** Tells open calendars about writes made outside this service's methods (import). */
+  notifyChanged(actor: ClinicScopedActor) {
+    this.realtime.publish(actor.clinicId, { type: "appointments" })
+  }
+
+  private removeTx(actor: ClinicScopedActor, id: string) {
     return this.db.tx(actor, async (tx) => {
       const [a] = await tx
         .delete(appointments)
@@ -322,7 +384,21 @@ export class AppointmentsService {
    * answers 409 with the clashing appointments so the UI can ask the user.
    */
   private async assertFree(tx: Tx, slot: Slot) {
-    const clashes = await tx
+    const clashes = await withoutOwnScope(tx, () => this.findClashes(tx, slot))
+    if (clashes.length) {
+      throw new ConflictException({
+        code: "APPOINTMENT_OVERLAP",
+        conflicts: clashes.map((c) => ({
+          ...c,
+          unit: c.unitId === slot.unitId,
+          doctor: !!slot.doctorId && c.doctorId === slot.doctorId,
+        })),
+      })
+    }
+  }
+
+  private findClashes(tx: Tx, slot: Slot) {
+    return tx
       .select({
         id: appointments.id,
         unitId: appointments.unitId,
@@ -344,15 +420,5 @@ export class AppointmentsService {
         ),
       )
       .limit(10)
-    if (clashes.length) {
-      throw new ConflictException({
-        code: "APPOINTMENT_OVERLAP",
-        conflicts: clashes.map((c) => ({
-          ...c,
-          unit: c.unitId === slot.unitId,
-          doctor: !!slot.doctorId && c.doctorId === slot.doctorId,
-        })),
-      })
-    }
   }
 }

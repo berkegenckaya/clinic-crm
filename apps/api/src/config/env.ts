@@ -42,6 +42,22 @@ const envSchema = z.object({
     .optional()
     .transform((v) => v || undefined),
   AWS_REGION: z.string().min(1).default("eu-central-1"),
+  /**
+   * Sender of transactional e-mail via Amazon SES (K-040), e.g.
+   * "Klinik CRM <no-reply@example.com>"; the domain is the SES identity.
+   * Without it mails are only logged (development).
+   */
+  MAIL_FROM: z
+    .string()
+    .optional()
+    .transform((v) => v || undefined),
+  /** Optional SES configuration set (bounce / complaint events). */
+  SES_CONFIGURATION_SET: z
+    .string()
+    .optional()
+    .transform((v) => v || undefined),
+  /** Netgsm REST API (K-041); tests point it at a local fake. */
+  NETGSM_API_URL: z.url().default("https://api.netgsm.com.tr"),
   /** Local file store for development and tests (relative to the working directory). */
   STORAGE_DIR: z.string().min(1).default(".storage"),
 })
@@ -61,6 +77,9 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   // A local folder is lost on every deploy: never store patient files there in AWS.
   if (["staging", "production"].includes(parsed.data.NODE_ENV) && !parsed.data.S3_BUCKET)
     throw new Error("Invalid environment: S3_BUCKET")
+  // Invitations and password resets must reach people outside development.
+  if (["staging", "production"].includes(parsed.data.NODE_ENV) && !parsed.data.MAIL_FROM)
+    throw new Error("Invalid environment: MAIL_FROM")
   return parsed.data
 }
 

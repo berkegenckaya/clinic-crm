@@ -50,6 +50,8 @@ env:
     # Patient files (K-035); credentials come from the instance role.
     S3_BUCKET: <%= ENV.fetch("FILES_BUCKET") %>
     AWS_REGION: eu-central-1
+    # Transactional e-mail through SES (K-040), e.g. "Klinik CRM <no-reply@example.com>".
+    MAIL_FROM: <%= ENV.fetch("MAIL_FROM") %>
   secret:
     - DATABASE_URL
     - JWT_SECRET

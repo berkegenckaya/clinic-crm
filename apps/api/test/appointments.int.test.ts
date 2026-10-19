@@ -132,3 +132,41 @@ describe("appointments", () => {
     expect((await assistant.client.get(`/appointments/${a.id}`)).status).toBe(200)
   })
 })
+
+describe("realtime calendar (K-038)", () => {
+  it("streams a change notice without patient data after a booking", async () => {
+    const s = await setup()
+    await app.listen({ port: 0, host: "127.0.0.1" })
+    const address = app.getHttpServer().address() as { port: number }
+    const abort = new AbortController()
+    const res = await fetch(`http://127.0.0.1:${address.port}/api/v1/events`, {
+      headers: {
+        cookie: Object.entries(s.c.cookies)
+          .map(([k, v]) => `${k}=${v}`)
+          .join("; "),
+      },
+      signal: abort.signal,
+    })
+    expect(res.status).toBe(200)
+    expect(res.headers.get("content-type")).toContain("text/event-stream")
+    const reader = res.body!.getReader()
+    const decoder = new TextDecoder()
+    let text = ""
+    const received = (async () => {
+      while (!text.includes("data: ")) {
+        const { value, done } = await reader.read()
+        if (done) break
+        text += decoder.decode(value)
+      }
+      return text
+    })()
+    // Give the subscriber a moment to attach before writing.
+    await new Promise((r) => setTimeout(r, 200))
+    await book(s.c, { patientId: s.patient.id, unitId: s.unit1.id, startsAt: at(8), endsAt: at(9) })
+    const body = await received
+    abort.abort()
+    const event = JSON.parse(/data: (.*)\n/.exec(body)![1]!)
+    expect(event).toEqual({ type: "appointments", branchId: s.branch.id })
+    expect(body).not.toContain("Ayşe")
+  })
+})

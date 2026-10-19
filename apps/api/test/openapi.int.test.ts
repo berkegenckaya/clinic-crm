@@ -48,7 +48,11 @@ describe("OpenAPI document", () => {
 
 describe("in production", () => {
   it("is disabled by default", async () => {
-    const prod = await startApp({ NODE_ENV: "production", S3_BUCKET: "test-files" })
+    const prod = await startApp({
+      NODE_ENV: "production",
+      S3_BUCKET: "test-files",
+      MAIL_FROM: "Klinik CRM <no-reply@example.test>",
+    })
     try {
       expect((await prod.inject({ method: "GET", url: "/api/docs/openapi.json" })).statusCode).toBe(
         404,

@@ -314,7 +314,7 @@ export function AddTreatmentDialog({
                     {planId !== NEW_PLAN &&
                     plans.find((p) => p.id === planId)?.status === "approved"
                       ? ""
-                      : ", plan onaylanır"}
+                      : ", plan kabul edilmiş sayılır"}
                   </span>
                 </FieldLabel>
               </Field>

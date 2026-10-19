@@ -124,9 +124,9 @@ export const SCOPE_LABELS: Record<TreatmentScope, string> = {
 }
 
 export const PLAN_STATUS_LABELS: Record<PlanStatus, string> = {
-  draft: "Taslak",
-  approved: "Onaylandı",
-  rejected: "Reddedildi",
+  draft: "Teklif",
+  approved: "Kabul etti",
+  rejected: "Kabul etmedi",
 }
 
 export const ITEM_STATUS_LABELS: Record<ItemStatus, string> = {

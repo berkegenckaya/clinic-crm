@@ -27,6 +27,7 @@ import { AuditService } from "../audit/audit.service.js"
 import { addDays, dayStart, lira, localDay, localTime } from "../assistant/time.js"
 import { DbService, type Tx } from "../db/db.service.js"
 import { FinanceService, today } from "../finance/finance.service.js"
+import { SmsService } from "./sms/sms.service.js"
 
 /** Who may see each list (on top of messages.send). */
 const AUDIENCE_PERMISSION: Record<MessageAudience, Permission> = {
@@ -73,10 +74,18 @@ export class MessagingService {
     private readonly db: DbService,
     private readonly audit: AuditService,
     private readonly finance: FinanceService,
+    private readonly sms: SmsService,
   ) {}
 
-  status(): MessagingStatus {
-    return { provider: "manual", channels: ["whatsapp", "sms"] }
+  status(actor: ClinicScopedActor): Promise<MessagingStatus> {
+    return this.db.tx(actor, async (tx) => {
+      const sms = await this.sms.active(tx)
+      return {
+        provider: sms ? sms.provider : "manual",
+        channels: ["whatsapp", "sms"],
+        sms: { provider: sms?.provider ?? "manual", enabled: !!sms },
+      }
+    })
   }
 
   // --- templates --------------------------------------------------------------
@@ -239,7 +248,30 @@ export class MessagingService {
 
   // --- messages ---------------------------------------------------------------
 
-  send(actor: ClinicScopedActor, input: SendMessagesInput): Promise<MessageRecord[]> {
+  /**
+   * Saves the messages. SMS with an enabled provider (K-041) is queued and
+   * sent right after the commit; everything else is prepared for manual sending.
+   */
+  async send(actor: ClinicScopedActor, input: SendMessagesInput): Promise<MessageRecord[]> {
+    const { ids, viaProvider } = await this.prepare(actor, input)
+    if (viaProvider)
+      await this.sms.deliver(
+        actor,
+        ids,
+        COMMERCIAL_PURPOSES.has(input.purpose) ? "commercial" : "info",
+      )
+    return this.db.tx(actor, (tx) =>
+      this.records(
+        tx,
+        sql`m.id in (${sql.join(
+          ids.map((id) => sql`${id}`),
+          sql`, `,
+        )})`,
+      ),
+    )
+  }
+
+  private prepare(actor: ClinicScopedActor, input: SendMessagesInput) {
     return this.db.tx(actor, async (tx) => {
       const ids = [...new Set(input.messages.map((m) => m.patientId))]
       const people = await tx
@@ -262,6 +294,7 @@ export class MessagingService {
         const [t] = await this.templateRows(tx, input.templateId)
         if (!t) throw badRequest("INVALID_TEMPLATE")
       }
+      const provider = input.channel === "sms" ? await this.sms.active(tx) : null
       const rows = await tx
         .insert(messages)
         .values(
@@ -273,8 +306,8 @@ export class MessagingService {
             channel: input.channel,
             toPhone: byId.get(m.patientId)!.phone!,
             body: m.body,
-            provider: "manual",
-            status: "prepared" as const,
+            provider: provider?.provider ?? "manual",
+            status: provider ? ("queued" as const) : ("prepared" as const),
             relatedId: m.relatedId ?? null,
             memberId: actor.membershipId,
             createdBy: actor.userId,
@@ -285,15 +318,14 @@ export class MessagingService {
         action: "messages.prepare",
         entityType: "message",
         entityId: rows[0]!.id,
-        meta: { count: rows.length, purpose: input.purpose, channel: input.channel },
+        meta: {
+          count: rows.length,
+          purpose: input.purpose,
+          channel: input.channel,
+          provider: provider?.provider ?? "manual",
+        },
       })
-      return this.records(
-        tx,
-        sql`m.id in (${sql.join(
-          rows.map((r) => sql`${r.id}`),
-          sql`, `,
-        )})`,
-      )
+      return { ids: rows.map((r) => r.id), viaProvider: !!provider }
     })
   }
 

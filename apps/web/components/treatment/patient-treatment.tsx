@@ -1,11 +1,18 @@
 "use client"
 
-import { TOOTH_FINDING_KINDS, type ToothSurface } from "@clinic/contracts"
+import {
+  PERMANENT_TEETH,
+  PRIMARY_TEETH,
+  TOOTH_FINDING_KINDS,
+  type ToothSurface,
+} from "@clinic/contracts"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { ClipboardList, Plus, Stethoscope, Trash2, X } from "lucide-react"
+import { ClipboardList, MoveHorizontal, Plus, Stethoscope, X } from "lucide-react"
 import { useState } from "react"
 import { toast } from "sonner"
+import { BookAppointmentDialog } from "@/components/appointment-dialog"
 import { Odontogram, OdontogramLegend, type Layers } from "@/components/odontogram"
+import { usePatientAppointments } from "@/components/patient-appointments"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -59,8 +66,9 @@ import {
 } from "@/lib/clinical"
 import { errorMessage } from "@/lib/errors"
 import { recentTreatmentIds, rememberTreatment } from "@/lib/recent-treatments"
-import type { Member } from "@/lib/types"
+import type { Member, Patient } from "@/lib/types"
 import { AddTreatmentDialog, type AddTreatmentRequest } from "./add-treatment-dialog"
+import { FindingDialog } from "./finding-dialog"
 import { PlanCard, type PlanActions } from "./plan-card"
 import { TreatmentHistory } from "./treatment-history"
 
@@ -168,10 +176,16 @@ function PlanDialog({
 export function PatientTreatment({ patientId }: { patientId: string }) {
   const queryClient = useQueryClient()
   const canWrite = useCan("clinical.write")
+  const canBook = useCan("appointments.write")
+  const [booking, setBooking] = useState<TreatmentPlan | null>(null)
   const { self } = useDoctors()
   const [layers, setLayers] = useState<Layers>({ findings: true, treatments: true })
   const [primary, setPrimary] = useState(false)
   const [selection, setSelection] = useState<Map<number, Set<ToothSurface>>>(new Map())
+  /** Range mode (or Shift+click) selects every tooth between the last click and this one. */
+  const [rangeMode, setRangeMode] = useState(false)
+  const [anchor, setAnchor] = useState<number | null>(null)
+  const [editingFinding, setEditingFinding] = useState<Finding | null>(null)
   /** Open add dialog, optionally with a treatment already picked. */
   const [adding, setAdding] = useState<{ item: CatalogItem | null } | null>(null)
   const [approveFor, setApproveFor] = useState<{ plan: TreatmentPlan; item: PlanItem } | null>(null)
@@ -211,17 +225,37 @@ export function PatientTreatment({ patientId }: { patientId: string }) {
     } finally {
       await queryClient.invalidateQueries({ queryKey: ["clinical", patientId] })
       queryClient.invalidateQueries({ queryKey: ["treatment-items"] })
+      queryClient.invalidateQueries({ queryKey: ["appointments", "unscheduled-plans"] })
       queryClient.invalidateQueries({ queryKey: ["audit"] })
     }
   }
 
-  const toggleTooth = (t: number) =>
+  const toggleTooth = (t: number, shift: boolean) => {
+    const chart = primary ? PRIMARY_TEETH : PERMANENT_TEETH
+    const row = chart.upper.includes(t) ? chart.upper : chart.lower
+    const from = anchor === null ? -1 : row.indexOf(anchor)
+    setAnchor(t)
+    if ((shift || rangeMode) && from !== -1 && anchor !== t) {
+      const to = row.indexOf(t)
+      const span = row.slice(Math.min(from, to), Math.max(from, to) + 1)
+      setSelection((cur) => {
+        const next = new Map(cur)
+        for (const tooth of span) if (!next.has(tooth)) next.set(tooth, new Set())
+        return next
+      })
+      return
+    }
     setSelection((cur) => {
       const next = new Map(cur)
       if (next.has(t)) next.delete(t)
       else next.set(t, new Set())
       return next
     })
+  }
+  const clearSelection = () => {
+    setSelection(new Map())
+    setAnchor(null)
+  }
   const toggleSurface = (t: number, s: ToothSurface) =>
     setSelection((cur) => {
       const next = new Map(cur)
@@ -246,11 +280,21 @@ export function PatientTreatment({ patientId }: { patientId: string }) {
               surfaces: SURFACE_FINDINGS.has(kind) ? [...(selection.get(tooth) ?? [])] : [],
             }),
           ),
-        ).then(() => setSelection(new Map())),
+        ).then(() => clearSelection()),
       "Bulgu eklendi",
     )
 
   const allPlans = plans.data ?? []
+  const appointments = usePatientAppointments(patientId, canBook)
+  const hasUpcoming = (appointments.list.data ?? []).some(
+    (a) => a.status === "scheduled" && Date.parse(a.endsAt) > appointments.now,
+  )
+  const needsBooking = (p: TreatmentPlan) =>
+    canBook &&
+    !!appointments.list.data &&
+    !hasUpcoming &&
+    p.status === "approved" &&
+    p.items.some((i) => i.status === "planned")
   const openPlans = allPlans.filter((p) => p.status !== "rejected")
   const defaultPlan = openPlans.findLast((p) => p.status === "draft") ?? openPlans.at(-1) ?? null
   const items: PlanItem[] = allPlans.filter((p) => p.status !== "rejected").flatMap((p) => p.items)
@@ -282,7 +326,7 @@ export function PatientTreatment({ patientId }: { patientId: string }) {
       rememberTreatment(r.catalogId)
       setRecentIds(recentTreatmentIds())
       setAdding(null)
-      setSelection(new Map())
+      clearSelection()
     }
   }
 
@@ -292,10 +336,10 @@ export function PatientTreatment({ patientId }: { patientId: string }) {
         "plans",
         () => api.patch(`/treatment-plans/${plan.id}`, { status, version: plan.version }),
         status === "approved"
-          ? "Plan onaylandı"
+          ? "Hasta planı kabul etti"
           : status === "rejected"
-            ? "Plan reddedildi olarak işaretlendi"
-            : "Plan taslağa alındı",
+            ? "Plan kabul edilmedi olarak işaretlendi"
+            : "Plan teklife geri alındı",
       ),
     edit: (plan) => setPlanDialog({ mode: "edit", plan }),
     remove: (plan) => setDeleting(plan),
@@ -336,7 +380,7 @@ export function PatientTreatment({ patientId }: { patientId: string }) {
           <CardTitle>Diş şeması</CardTitle>
           <CardDescription>
             {canWrite
-              ? "Diş seçmek için dişe, yüzey seçmek için alttaki/üstteki daireye tıklayın."
+              ? "Diş seçmek için dişe, yüzey seçmek için alttaki/üstteki daireye tıklayın. Köprü gibi ardışık dişler için Shift ile tıklayın ya da “Aralık seç”i açın."
               : "Mevcut durum ve planlanan tedaviler."}
           </CardDescription>
         </CardHeader>
@@ -363,11 +407,22 @@ export function PatientTreatment({ patientId }: { patientId: string }) {
               pressed={primary}
               onPressedChange={(p) => {
                 setPrimary(p)
-                setSelection(new Map())
+                clearSelection()
               }}
             >
               Süt dişleri
             </Toggle>
+            {canWrite ? (
+              <Toggle
+                variant="outline"
+                size="sm"
+                pressed={rangeMode}
+                onPressedChange={setRangeMode}
+                title="İlk ve son dişe tıklayın; aradakiler de seçilir"
+              >
+                <MoveHorizontal /> Aralık seç
+              </Toggle>
+            ) : null}
           </div>
           {findings.isPending || plans.isPending ? (
             <Skeleton className="h-56" />
@@ -417,7 +472,7 @@ export function PatientTreatment({ patientId }: { patientId: string }) {
                 variant="ghost"
                 className="size-8"
                 aria-label="Seçimi temizle"
-                onClick={() => setSelection(new Map())}
+                onClick={() => clearSelection()}
               >
                 <X />
               </Button>
@@ -453,33 +508,43 @@ export function PatientTreatment({ patientId }: { patientId: string }) {
             <CardContent>
               {findings.data?.length ? (
                 <ul className="divide-y text-sm">
-                  {findings.data.map((f) => (
-                    <li key={f.id} className="flex items-center gap-3 py-2">
-                      <span className="w-8 font-medium tabular-nums">{f.tooth}</span>
-                      <span className="flex-1">
-                        {FINDING_LABELS[f.kind]}
-                        {f.surfaces.length ? (
-                          <span className="text-muted-foreground">
-                            {" "}
-                            · {surfacesText(f.surfaces)}
-                          </span>
-                        ) : null}
-                      </span>
-                      {canWrite ? (
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          className="size-7 text-muted-foreground hover:text-destructive"
-                          aria-label={`${f.tooth} numaralı dişteki bulguyu sil`}
-                          onClick={() =>
-                            run("findings", () => api.delete(`/findings/${f.id}`), "Bulgu silindi")
-                          }
-                        >
-                          <Trash2 />
-                        </Button>
-                      ) : null}
-                    </li>
-                  ))}
+                  {findings.data.map((f) => {
+                    const body = (
+                      <>
+                        <span className="w-8 font-medium tabular-nums">{f.tooth}</span>
+                        <span className="min-w-0 flex-1">
+                          {FINDING_LABELS[f.kind]}
+                          {f.surfaces.length ? (
+                            <span className="text-muted-foreground">
+                              {" "}
+                              · {surfacesText(f.surfaces)}
+                            </span>
+                          ) : null}
+                          {f.notes ? (
+                            <span className="block truncate text-xs text-muted-foreground">
+                              {f.notes}
+                            </span>
+                          ) : null}
+                        </span>
+                      </>
+                    )
+                    return (
+                      <li key={f.id}>
+                        {canWrite ? (
+                          <button
+                            type="button"
+                            className="flex w-full items-center gap-3 rounded-md px-1 py-2 text-left hover:bg-accent"
+                            aria-label={`${f.tooth} numaralı dişteki bulguyu düzenle`}
+                            onClick={() => setEditingFinding(f)}
+                          >
+                            {body}
+                          </button>
+                        ) : (
+                          <div className="flex items-center gap-3 px-1 py-2">{body}</div>
+                        )}
+                      </li>
+                    )
+                  })}
                 </ul>
               ) : (
                 <p className="text-sm text-muted-foreground">Kayıtlı bulgu yok.</p>
@@ -507,7 +572,15 @@ export function PatientTreatment({ patientId }: { patientId: string }) {
           ) : allPlans.length ? (
             [...allPlans]
               .reverse()
-              .map((p) => <PlanCard key={p.id} plan={p} canWrite={canWrite} actions={actions} />)
+              .map((p) => (
+                <PlanCard
+                  key={p.id}
+                  plan={p}
+                  canWrite={canWrite}
+                  actions={actions}
+                  onBook={needsBooking(p) ? () => setBooking(p) : undefined}
+                />
+              ))
           ) : (
             <Empty className="border">
               <EmptyHeader>
@@ -524,6 +597,32 @@ export function PatientTreatment({ patientId }: { patientId: string }) {
           )}
         </div>
       </div>
+
+      {booking ? (
+        <PatientBooking
+          patientId={patientId}
+          doctorId={booking.doctorId}
+          onClose={() => setBooking(null)}
+        />
+      ) : null}
+
+      <FindingDialog
+        finding={editingFinding}
+        onClose={() => setEditingFinding(null)}
+        onSave={async (f, change) => {
+          const ok = await run(
+            "findings",
+            () => api.patch(`/findings/${f.id}`, change),
+            "Bulgu güncellendi",
+          )
+          if (ok) setEditingFinding(null)
+          return ok
+        }}
+        onDelete={(f) => {
+          setEditingFinding(null)
+          void run("findings", () => api.delete(`/findings/${f.id}`), "Bulgu silindi")
+        }}
+      />
 
       {adding ? (
         <AddTreatmentDialog
@@ -568,10 +667,11 @@ export function PatientTreatment({ patientId }: { patientId: string }) {
       <AlertDialog open={!!approveFor} onOpenChange={(o) => !o && setApproveFor(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>“{approveFor?.plan.name}” onaylansın mı?</AlertDialogTitle>
+            <AlertDialogTitle>
+              Hasta “{approveFor?.plan.name}” planını kabul etti mi?
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              Tedaviyi yapıldı olarak işaretlemek için plan onaylanır. Hasta planı kabul ettiyse
-              devam edin.
+              Tedaviyi yapıldı olarak işaretlemek için plan &ldquo;kabul etti&rdquo; durumuna geçer.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -589,11 +689,11 @@ export function PatientTreatment({ patientId }: { patientId: string }) {
                     })
                     await api.patch(`/treatment-plan-items/${a.item.id}`, { status: "done" })
                   },
-                  "Plan onaylandı, tedavi yapıldı olarak işaretlendi",
+                  "Plan kabul edildi, tedavi yapıldı olarak işaretlendi",
                 )
               }}
             >
-              Onayla ve işaretle
+              Kabul etti, işaretle
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -623,4 +723,22 @@ export function PatientTreatment({ patientId }: { patientId: string }) {
       </AlertDialog>
     </div>
   )
+}
+
+/** Booking dialog for this patient; the picker needs the patient's name and phone. */
+function PatientBooking({
+  patientId,
+  doctorId,
+  onClose,
+}: {
+  patientId: string
+  doctorId: string | null
+  onClose: () => void
+}) {
+  const patient = useQuery({
+    queryKey: ["patients", "detail", patientId],
+    queryFn: () => api.get<Patient>(`/patients/${patientId}`),
+  })
+  if (!patient.data) return null
+  return <BookAppointmentDialog patient={patient.data} doctorId={doctorId} onClose={onClose} />
 }

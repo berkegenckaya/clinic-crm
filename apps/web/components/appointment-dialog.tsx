@@ -1,6 +1,6 @@
 "use client"
 
-import { useQueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { TriangleAlert } from "lucide-react"
 import { useState } from "react"
 import { toast } from "sonner"
@@ -44,13 +44,16 @@ import {
   DURATIONS,
   fromDateParam,
   hhmm,
+  instant,
   minutesOfDay,
   startOfDay,
   timeOf,
   toDateParam,
+  wall,
+  wallNow,
 } from "@/lib/calendar"
 import { errorMessage } from "@/lib/errors"
-import type { Appointment, AppointmentConflict, Branch, Member, Unit } from "@/lib/types"
+import type { Appointment, AppointmentConflict, Branch, Clinic, Member, Unit } from "@/lib/types"
 
 const NONE = "__none"
 
@@ -210,12 +213,12 @@ function AppointmentForm({
 }) {
   const { branches, units, doctors, slotMinutes } = resources
   const activeUnits = units.filter((u) => u.isActive || u.id === appointment?.unitId)
-  const start = appointment ? new Date(appointment.startsAt) : null
+  const start = appointment ? wall(appointment.startsAt) : null
 
   const [patient, setPatient] = useState<PickedPatient | null>(
     appointment ? { id: appointment.patientId, ...appointment.patient } : (draft?.patient ?? null),
   )
-  const [date, setDate] = useState(toDateParam(start ?? draft?.date ?? new Date()))
+  const [date, setDate] = useState(toDateParam(start ?? draft?.date ?? wallNow()))
   const [startMinutes, setStartMinutes] = useState(
     start ? minutesOfDay(start) : (draft?.startMinutes ?? 9 * 60),
   )
@@ -247,8 +250,8 @@ function AppointmentForm({
     const body: Record<string, unknown> = {
       unitId,
       doctorId: doctorId === NONE ? (appointment ? null : undefined) : doctorId,
-      startsAt: startsAt.toISOString(),
-      endsAt: addMinutes(startsAt, duration).toISOString(),
+      startsAt: instant(startsAt).toISOString(),
+      endsAt: instant(addMinutes(startsAt, duration)).toISOString(),
       title: title.trim() || (appointment ? null : undefined),
       notes: notes.trim() || (appointment ? null : undefined),
     }
@@ -404,3 +407,63 @@ function AppointmentForm({
 /** Duration in minutes between two ISO times. */
 export const durationOf = (a: Pick<Appointment, "startsAt" | "endsAt">) =>
   Math.round((Date.parse(a.endsAt) - Date.parse(a.startsAt)) / 60_000)
+
+const TREATING = new Set(["owner", "admin", "doctor"])
+
+/** Same lists the calendar uses to fill the appointment dialog. */
+export function useCalendarResources(enabled: boolean): CalendarResources | null {
+  const clinic = useQuery({
+    queryKey: ["clinic"],
+    queryFn: () => api.get<Clinic>("/clinic"),
+    enabled,
+  })
+  const branches = useQuery({
+    queryKey: ["branches"],
+    queryFn: () => api.get<Branch[]>("/branches"),
+    enabled,
+  })
+  const units = useQuery({ queryKey: ["units"], queryFn: () => api.get<Unit[]>("/units"), enabled })
+  const members = useQuery({
+    queryKey: ["members"],
+    queryFn: () => api.get<Member[]>("/members"),
+    enabled,
+  })
+  if (!branches.data || !units.data || !members.data) return null
+  return {
+    branches: branches.data.filter((b) => b.isActive),
+    units: units.data,
+    doctors: members.data.filter((m) => m.isActive && TREATING.has(m.role)),
+    slotMinutes: clinic.data?.settings.slotMinutes ?? 15,
+  }
+}
+
+/** Next free-looking start: the next grid step at least 30 minutes from now (clinic time). */
+function nextStart(slot: number): Pick<AppointmentDraft, "date" | "startMinutes"> {
+  const now = wallNow()
+  const minutes = Math.ceil((minutesOfDay(now) + 30) / slot) * slot
+  return minutes < 20 * 60
+    ? { date: now, startMinutes: Math.max(minutes, 9 * 60) }
+    : { date: addMinutes(startOfDay(now), 24 * 60), startMinutes: 9 * 60 }
+}
+
+/** "Randevu ver" from anywhere outside the calendar, for a known patient. */
+export function BookAppointmentDialog({
+  patient,
+  doctorId,
+  onClose,
+}: {
+  patient: PickedPatient
+  doctorId?: string | null
+  onClose: () => void
+}) {
+  const resources = useCalendarResources(true)
+  if (!resources) return null
+  return (
+    <AppointmentDialog
+      open
+      onOpenChange={(o) => !o && onClose()}
+      draft={{ ...nextStart(resources.slotMinutes), patient, doctorId: doctorId ?? undefined }}
+      resources={resources}
+    />
+  )
+}

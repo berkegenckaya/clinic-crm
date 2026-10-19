@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/table"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { api, qs } from "@/lib/api"
+import { smsErrorText } from "@/lib/errors"
 import { CHANNEL_LABELS, MESSAGES_KEY, PURPOSE_LABELS, STATUS_LABELS } from "@/lib/messaging"
 
 export const when = (iso: string) =>
@@ -114,6 +115,11 @@ export function HistoryTab({ period }: { period: ReturnType<typeof usePeriod> })
                       >
                         {STATUS_LABELS[m.status]}
                       </Badge>
+                      {m.status === "failed" && m.error ? (
+                        <div className="mt-1 max-w-48 text-xs text-destructive">
+                          {smsErrorText(m.error)}
+                        </div>
+                      ) : null}
                     </TableCell>
                     <TableCell className="hidden text-sm text-muted-foreground lg:table-cell">
                       {m.memberName ?? "—"}

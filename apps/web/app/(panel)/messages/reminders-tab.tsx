@@ -8,6 +8,7 @@ import {
   type MessageAudience,
   type MessageAudienceResult,
   type MessageChannel,
+  type MessagingStatus,
   type MessageRecord,
 } from "@clinic/contracts"
 import { Send } from "lucide-react"
@@ -54,6 +55,10 @@ export function RemindersTab() {
   )
   const [audience, setAudience] = useState<MessageAudience>(audiences[0] ?? "debtors")
   const [channel, setChannel] = useState<MessageChannel>("whatsapp")
+  const status = useQuery({
+    queryKey: ["messages", "status"],
+    queryFn: () => api.get<MessagingStatus>("/messages/status"),
+  })
   const [templateId, setTemplateId] = useState<string>("")
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [queue, setQueue] = useState<MessageRecord[] | null>(null)
@@ -156,6 +161,14 @@ export function RemindersTab() {
           <Send /> Seçilenlere gönder{picked.length ? ` (${picked.length})` : ""}
         </Button>
       </div>
+
+      {channel === "sms" ? (
+        <p className="-mt-2 text-xs text-muted-foreground">
+          {status.data?.sms.enabled
+            ? "SMS'ler kliniğin Netgsm hesabından hemen gönderilir."
+            : "SMS'ler telefonunuzun mesaj uygulamasında hazır açılır. Otomatik gönderim için Klinik ayarları → SMS."}
+        </p>
+      ) : null}
 
       {data?.commercial ? (
         <Alert>

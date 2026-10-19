@@ -1,6 +1,5 @@
 "use client"
 
-import { useQuery } from "@tanstack/react-query"
 import {
   CalendarPlus,
   ExternalLink,
@@ -11,7 +10,7 @@ import {
 } from "lucide-react"
 import Link from "next/link"
 import { createContext, useContext, useState } from "react"
-import { AppointmentDialog, type CalendarResources } from "@/components/appointment-dialog"
+import { BookAppointmentDialog } from "@/components/appointment-dialog"
 import { PaymentDialog } from "@/components/finance/payment-dialogs"
 import type { PickedPatient } from "@/components/patient-picker"
 import { Button } from "@/components/ui/button"
@@ -23,11 +22,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { useCan } from "@/hooks/use-me"
-import { api } from "@/lib/api"
 import { patientName } from "@/lib/finance"
-import type { Branch, Clinic, Member, Unit } from "@/lib/types"
-
-const TREATING = new Set(["owner", "admin", "doctor"])
 
 type Patient = PickedPatient
 
@@ -49,42 +44,6 @@ export function useChatActions(): Actions {
   return a
 }
 
-/** Same lists the calendar uses to fill the appointment dialog. */
-function useCalendarResources(enabled: boolean): CalendarResources | null {
-  const clinic = useQuery({
-    queryKey: ["clinic"],
-    queryFn: () => api.get<Clinic>("/clinic"),
-    enabled,
-  })
-  const branches = useQuery({
-    queryKey: ["branches"],
-    queryFn: () => api.get<Branch[]>("/branches"),
-    enabled,
-  })
-  const units = useQuery({ queryKey: ["units"], queryFn: () => api.get<Unit[]>("/units"), enabled })
-  const members = useQuery({
-    queryKey: ["members"],
-    queryFn: () => api.get<Member[]>("/members"),
-    enabled,
-  })
-  if (!branches.data || !units.data || !members.data) return null
-  return {
-    branches: branches.data.filter((b) => b.isActive),
-    units: units.data,
-    doctors: members.data.filter((m) => m.isActive && TREATING.has(m.role)),
-    slotMinutes: clinic.data?.settings.slotMinutes ?? 15,
-  }
-}
-
-/** Next free-looking start: the next grid step at least 30 minutes from now. */
-function nextStart(slot: number) {
-  const now = new Date()
-  const minutes = Math.ceil((now.getHours() * 60 + now.getMinutes() + 30) / slot) * slot
-  return minutes < 20 * 60
-    ? { date: now, startMinutes: Math.max(minutes, 9 * 60) }
-    : { date: new Date(now.getTime() + 86_400_000), startMinutes: 9 * 60 }
-}
-
 /**
  * Lets result cards act without leaving the chat: the same payment and
  * appointment dialogs as the rest of the panel, plus ask / approve.
@@ -102,7 +61,6 @@ export function ChatActionsProvider({
 }) {
   const [paying, setPaying] = useState<Patient | null>(null)
   const [booking, setBooking] = useState<Patient | null>(null)
-  const resources = useCalendarResources(!!booking)
 
   return (
     <ActionsContext.Provider
@@ -117,13 +75,8 @@ export function ChatActionsProvider({
           patientName={patientName(paying)}
         />
       ) : null}
-      {booking && resources ? (
-        <AppointmentDialog
-          open
-          onOpenChange={(o) => !o && setBooking(null)}
-          draft={{ ...nextStart(resources.slotMinutes), patient: booking }}
-          resources={resources}
-        />
+      {booking ? (
+        <BookAppointmentDialog patient={booking} onClose={() => setBooking(null)} />
       ) : null}
     </ActionsContext.Provider>
   )

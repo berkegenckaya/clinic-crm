@@ -1,12 +1,16 @@
 "use client"
 
+import { useQuery } from "@tanstack/react-query"
 import { usePathname, useRouter } from "next/navigation"
 import { useEffect } from "react"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { useMe } from "@/hooks/use-me"
-import { ApiError } from "@/lib/api"
+import { useRealtime } from "@/hooks/use-realtime"
+import { api, ApiError } from "@/lib/api"
+import { setClinicTimeZone } from "@/lib/calendar"
+import type { Clinic } from "@/lib/types"
 import { AssistantWidget } from "@/components/assistant/assistant-widget"
 import { Announcements } from "./announcements"
 import { AppSidebar } from "./app-sidebar"
@@ -58,6 +62,10 @@ export function PanelShell({ children }: { children: React.ReactNode }) {
 
 function PanelLayout({ children }: { children: React.ReactNode }) {
   const me = useMe().data!
+  const clinic = useQuery({ queryKey: ["clinic"], queryFn: () => api.get<Clinic>("/clinic") })
+  // Calendar times follow the clinic's time zone, not the browser's (K-038).
+  setClinicTimeZone(clinic.data?.timezone)
+  useRealtime(me.currentClinicId)
   return (
     <SidebarProvider>
       <AppSidebar me={me} />

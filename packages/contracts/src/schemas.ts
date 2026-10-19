@@ -36,7 +36,12 @@ export const workingHoursSchema = z.partialRecord(
 )
 export const updateClinicSchema = z.object({
   name: name.optional(),
-  timezone: z.string().min(1).max(64).optional(),
+  timezone: z
+    .string()
+    .min(1)
+    .max(64)
+    .refine(isTimeZone, { message: "unknown time zone" })
+    .optional(),
   settings: z
     .object({
       doctorPatientScope: z.enum(["all", "own"]).optional(),
@@ -231,3 +236,16 @@ export const listExportSchema = z.object({
 })
 export type PatientExportInput = z.infer<typeof patientExportSchema>
 export type ListExportInput = z.infer<typeof listExportSchema>
+
+/** Server-sent change notice (K-038). Never carries patient data. */
+export type RealtimeEvent = { type: "appointments"; branchId?: string }
+
+/** IANA time zone the runtime knows (clinic calendar, K-038). */
+export function isTimeZone(tz: string): boolean {
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: tz })
+    return true
+  } catch {
+    return false
+  }
+}

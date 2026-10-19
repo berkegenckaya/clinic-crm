@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common"
 import { aliasedTable, and, asc, desc, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm"
 import type {
+  UnscheduledTreatmentPatient,
   AddPlanItemsInput,
   FindingInput,
   ListPlanItemsInput,
@@ -253,6 +254,74 @@ export class ClinicalService {
   // --- plan items -----------------------------------------------------------
 
   /** All plan lines of the clinic with patient and plan context (Tedaviler page). */
+  /**
+   * Accepted plans with planned lines whose patient has no upcoming
+   * appointment (K-039), oldest acceptance first.
+   */
+  unscheduled(actor: ClinicScopedActor): Promise<UnscheduledTreatmentPatient[]> {
+    return this.db.tx(actor, async (tx) => {
+      const res = await tx.execute<{
+        id: string
+        file_no: number
+        first_name: string
+        last_name: string
+        phone_e164: string | null
+        plans: number
+        items: number
+        amount: string
+        approved_at: Date | null
+        doctor_id: string | null
+        doctor_name: string | null
+        last_visit: Date | null
+      }>(sql`
+        with open_items as (
+          select tp.patient_id, tp.id as plan_id, tp.approved_at, tp.doctor_id,
+                 i.price - i.discount as net
+          from app.treatment_plan_items i
+          join app.treatment_plans tp on tp.clinic_id = i.clinic_id and tp.id = i.plan_id
+          where i.status = 'planned' and tp.status = 'approved'
+        ), per_patient as (
+          select patient_id,
+                 count(distinct plan_id)::int as plans,
+                 count(*)::int as items,
+                 sum(net) as amount,
+                 min(approved_at) as approved_at,
+                 (array_agg(doctor_id order by approved_at desc nulls last))[1] as doctor_id
+          from open_items group by patient_id
+        )
+        select p.id, p.file_no, p.first_name, p.last_name, p.phone_e164,
+               pp.plans, pp.items, pp.amount, pp.approved_at, pp.doctor_id,
+               u.full_name as doctor_name,
+               (select max(a.starts_at) from app.appointments a
+                 where a.patient_id = p.id and a.status = 'completed') as last_visit
+        from per_patient pp
+        join app.patients p on p.id = pp.patient_id and p.deleted_at is null
+        left join app.memberships m on m.id = pp.doctor_id
+        left join app.users u on u.id = m.user_id
+        where not exists (
+          select 1 from app.appointments a
+          where a.patient_id = p.id and a.status = 'scheduled' and a.ends_at > now())
+        order by pp.approved_at asc nulls last
+        limit 500`)
+      return res.rows.map((r) => ({
+        patient: {
+          id: r.id,
+          fileNo: r.file_no,
+          firstName: r.first_name,
+          lastName: r.last_name,
+          phoneE164: r.phone_e164,
+        },
+        plans: r.plans,
+        items: r.items,
+        amount: Number(r.amount),
+        approvedAt: r.approved_at ? new Date(r.approved_at).toISOString() : null,
+        doctorId: r.doctor_id,
+        doctorName: r.doctor_name,
+        lastVisit: r.last_visit ? new Date(r.last_visit).toISOString() : null,
+      }))
+    })
+  }
+
   listItems(actor: ClinicScopedActor, input: ListPlanItemsInput) {
     const date = input.status === "done" ? treatmentPlanItems.doneAt : treatmentPlanItems.createdAt
     return this.db.tx(actor, (tx) =>

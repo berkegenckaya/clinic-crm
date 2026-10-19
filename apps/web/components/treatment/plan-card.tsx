@@ -2,6 +2,7 @@
 
 import type { PlanDiscountInput } from "@clinic/contracts"
 import {
+  CalendarPlus,
   Check,
   MoreHorizontal,
   Pencil,
@@ -272,10 +273,13 @@ export function PlanCard({
   plan,
   canWrite,
   actions,
+  onBook,
 }: {
   plan: TreatmentPlan
   canWrite: boolean
   actions: PlanActions
+  /** Accepted plan, work left and no upcoming appointment: offer to book (K-039). */
+  onBook?: () => void
 }) {
   const live = plan.items.filter((i) => i.status !== "cancelled")
   const total = live.reduce((s, i) => s + itemNet(i), 0)
@@ -298,7 +302,7 @@ export function PlanCard({
           {[
             plan.doctorName ?? "Hekim atanmadı",
             `Oluşturma: ${formatDate(plan.createdAt)}`,
-            plan.approvedAt ? `Onay: ${formatDate(plan.approvedAt)}` : null,
+            plan.approvedAt ? `Kabul: ${formatDate(plan.approvedAt)}` : null,
           ]
             .filter(Boolean)
             .join(" · ")}
@@ -316,7 +320,7 @@ export function PlanCard({
           </Button>
           {canWrite && plan.status === "draft" ? (
             <Button size="sm" onClick={() => actions.setStatus(plan, "approved")}>
-              <Check /> Onayla
+              <Check /> Hasta kabul etti
             </Button>
           ) : null}
           {canWrite ? (
@@ -340,7 +344,7 @@ export function PlanCard({
                 ) : null}
                 {plan.status === "draft" ? (
                   <DropdownMenuItem onSelect={() => actions.setStatus(plan, "rejected")}>
-                    <X /> Hasta reddetti
+                    <X /> Hasta kabul etmedi
                   </DropdownMenuItem>
                 ) : null}
                 {plan.status !== "draft" ? (
@@ -348,7 +352,7 @@ export function PlanCard({
                     disabled={hasDone}
                     onSelect={() => actions.setStatus(plan, "draft")}
                   >
-                    <RotateCcw /> Taslağa geri al
+                    <RotateCcw /> Teklife geri al
                   </DropdownMenuItem>
                 ) : null}
                 <DropdownMenuSeparator />
@@ -484,9 +488,17 @@ export function PlanCard({
             Henüz tedavi yok. Şemadan diş seçip “Tedavi ekle” ile başlayın.
           </p>
         )}
+        {onBook ? (
+          <div className="mt-3 flex flex-wrap items-center gap-2 rounded-md border border-chart-3/40 bg-chart-3/10 px-3 py-2 text-sm">
+            <span className="mr-auto">Hasta planı kabul etti ama ileri tarihli randevusu yok.</span>
+            <Button size="sm" variant="outline" onClick={onBook}>
+              <CalendarPlus /> Randevu ver
+            </Button>
+          </div>
+        ) : null}
         {plan.status === "draft" && plan.items.length ? (
           <p className="mt-3 text-xs text-muted-foreground">
-            Bir tedaviyi ✓ ile “yapıldı” işaretlediğinizde plan onaylanır.
+            Bir tedaviyi ✓ ile “yapıldı” işaretlediğinizde plan kabul edilmiş sayılır.
           </p>
         ) : null}
       </CardContent>

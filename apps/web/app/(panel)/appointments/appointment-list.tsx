@@ -12,6 +12,8 @@ import {
   STATUS_STYLES,
   timeOf,
   toDateParam,
+  wall,
+  wallNow,
 } from "@/lib/calendar"
 import { formatPhone } from "@/lib/format"
 import type { Appointment, Unit } from "@/lib/types"
@@ -36,12 +38,12 @@ export function AppointmentList({
   if (loading) return <Skeleton className="h-[60svh]" />
 
   const unitName = new Map(units.map((u) => [u.id, u.name]))
-  const today = new Date()
+  const today = wallNow()
   const sections = days
     .map((d) => ({
       day: d,
       items: appointments
-        .filter((a) => toDateParam(new Date(a.startsAt)) === toDateParam(d))
+        .filter((a) => toDateParam(wall(a.startsAt)) === toDateParam(d))
         .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt)),
     }))
     .filter((s) => s.items.length)

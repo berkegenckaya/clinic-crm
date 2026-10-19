@@ -196,7 +196,42 @@ export type MessagingStatus = {
   /** "manual" until a provider is configured. */
   provider: string
   channels: MessageChannel[]
+  /** SMS goes out through the clinic's own provider account (K-041); WhatsApp stays manual. */
+  sms: { provider: SmsProvider | "manual"; enabled: boolean }
 }
+
+// --- SMS provider (K-041) -----------------------------------------------------
+export const SMS_PROVIDERS = ["netgsm"] as const
+export type SmsProvider = (typeof SMS_PROVIDERS)[number]
+
+/** The clinic's SMS account. The password is write-only: omit it to keep the saved one. */
+export const smsSettingsSchema = z.object({
+  provider: z.enum(SMS_PROVIDERS),
+  username: z.string().trim().min(1).max(64),
+  password: z.string().min(1).max(128).optional(),
+  /** Sender name (başlık) as approved by the provider; no spaces. */
+  header: z
+    .string()
+    .trim()
+    .min(2)
+    .max(11)
+    .regex(/^[\p{L}\p{N}.-]+$/u, "Başlıkta boşluk ve özel karakter olamaz"),
+  enabled: z.boolean(),
+})
+export const testSmsSchema = z.object({ phone: z.string().trim().min(10).max(20) })
+export type SmsSettingsInput = z.infer<typeof smsSettingsSchema>
+export type TestSmsInput = z.infer<typeof testSmsSchema>
+
+export type SmsSettings = {
+  provider: SmsProvider
+  username: string
+  header: string
+  enabled: boolean
+  hasPassword: true
+  verifiedAt: string | null
+  /** Provider error code of the last failure (e.g. "30" wrong credentials, "40" unknown header). */
+  lastError: string | null
+} | null
 
 /** Opens the message in WhatsApp or the phone's SMS app, text filled in. */
 export function messageLink(channel: MessageChannel, phoneE164: string, text: string) {

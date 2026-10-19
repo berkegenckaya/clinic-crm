@@ -12,6 +12,8 @@ export type ClinicActor = {
   /** True when this session passed a TOTP check. */
   mfa: boolean
   ip: string | null
+  /** Doctor limited to their own patients by the clinic setting (K-037). */
+  ownPatientsOnly?: boolean
 }
 
 export type PlatformActor = {

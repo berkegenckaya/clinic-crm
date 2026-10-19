@@ -11,6 +11,8 @@ export type MembershipContext = {
   role: ClinicRole
   branchIds: string[]
   clinicStatus: string
+  /** Doctor in a clinic whose setting limits doctors to their own patients (K-037). */
+  ownPatientsOnly: boolean
 }
 
 const CACHE_TTL_MS = 30_000
@@ -39,11 +41,19 @@ export class MembershipService {
           branchIds: memberships.branchIds,
           isActive: memberships.isActive,
           clinicStatus: clinics.status,
+          settings: clinics.settings,
         })
         .from(memberships)
         .innerJoin(clinics, eq(clinics.id, memberships.clinicId))
         .where(and(eq(memberships.userId, userId), eq(memberships.clinicId, clinicId)))
-      return row?.isActive ? row : null
+      if (!row?.isActive) return null
+      return {
+        membershipId: row.membershipId,
+        role: row.role,
+        branchIds: row.branchIds,
+        clinicStatus: row.clinicStatus,
+        ownPatientsOnly: row.role === "doctor" && row.settings.doctorPatientScope === "own",
+      }
     })
   }
 

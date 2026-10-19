@@ -40,7 +40,7 @@ import {
 } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { useCan } from "@/hooks/use-me"
+import { useCan, useMe } from "@/hooks/use-me"
 import { api, qs } from "@/lib/api"
 import {
   addDays,
@@ -50,6 +50,7 @@ import {
   formatWeekTitle,
   fromDateParam,
   hhmm,
+  instant,
   isSameDay,
   layoutLanes,
   minutesOfDay,
@@ -60,8 +61,10 @@ import {
   timeOf,
   toDateParam,
   visibleRange,
+  wall,
+  wallNow,
 } from "@/lib/calendar"
-import { csvDate, exportCsv } from "@/lib/csv"
+import { exportCsv } from "@/lib/csv"
 import { errorMessage } from "@/lib/errors"
 import { formatPhone } from "@/lib/format"
 import type { Appointment, Branch, Clinic, Member, Unit } from "@/lib/types"
@@ -85,19 +88,24 @@ type Column = {
 }
 type Drag = {
   appointment: Appointment
+  /** Move the whole block, or drag its bottom edge to change the duration. */
+  mode: "move" | "resize"
   pointerId: number
   originX: number
   originY: number
   moved: boolean
   col: string
   startMinutes: number
+  endMinutes: number
 }
+type BusySlot = { id: string; unitId: string; startsAt: string; endsAt: string }
 
 export function Calendar() {
   const router = useRouter()
   const pathname = usePathname()
   const params = useSearchParams()
   const canWrite = useCan("appointments.write")
+  const role = useMe().data?.role
 
   // Week is the default view; the list shows the same range as a table.
   const view: View = params.get("view") === "day" ? "day" : "week"
@@ -129,6 +137,8 @@ export function Calendar() {
   const branchUnits = units.data?.filter((u) => u.isActive && u.branchId === branchId) ?? []
   const doctors = members.data?.filter((m) => m.isActive && TREATING.has(m.role)) ?? []
   const slotMinutes = clinic.data?.settings.slotMinutes ?? 15
+  // Doctors limited to their own patients see other bookings as "busy" (K-037).
+  const ownOnly = role === "doctor" && clinic.data?.settings.doctorPatientScope === "own"
   const pxPerMin = ROW_PX / slotMinutes
 
   const days =
@@ -138,18 +148,22 @@ export function Calendar() {
   const from = days[0]!
   const to = addDays(days.at(-1)!, 1)
 
+  const range = { from: instant(from).toISOString(), to: instant(to).toISOString(), branchId }
   const appointments = useQuery({
-    queryKey: ["appointments", "range", branchId, from.toISOString(), to.toISOString()],
-    queryFn: () =>
-      api.get<Appointment[]>(
-        `/appointments${qs({ from: from.toISOString(), to: to.toISOString(), branchId })}`,
-      ),
+    queryKey: ["appointments", "range", branchId, range.from, range.to],
+    queryFn: () => api.get<Appointment[]>(`/appointments${qs(range)}`),
     enabled: !!branchId,
+    placeholderData: (prev) => prev,
+  })
+  const busy = useQuery({
+    queryKey: ["appointments", "busy", branchId, range.from, range.to],
+    queryFn: () => api.get<BusySlot[]>(`/appointments/busy${qs(range)}`),
+    enabled: !!branchId && ownOnly,
     placeholderData: (prev) => prev,
   })
 
   const { start, end } = visibleRange(branch ? [branch.workingHours] : [], days)
-  const today = new Date()
+  const today = wallNow()
   const columns: Column[] =
     view === "day"
       ? branchUnits.map((u) => ({ key: u.id, title: u.name, date: days[0]!, unitId: u.id }))
@@ -166,9 +180,17 @@ export function Calendar() {
   )
   const byColumn = new Map<string, Appointment[]>()
   for (const a of visible) {
-    const key = view === "day" ? a.unitId : toDateParam(new Date(a.startsAt))
+    const key = view === "day" ? a.unitId : toDateParam(wall(a.startsAt))
     byColumn.set(key, [...(byColumn.get(key) ?? []), a])
   }
+  const own = new Set(visible.map((a) => a.id))
+  const busyByColumn = new Map<string, BusySlot[]>()
+  if (ownOnly)
+    for (const b of busy.data ?? []) {
+      if (own.has(b.id)) continue
+      const key = view === "day" ? b.unitId : toDateParam(wall(b.startsAt))
+      busyByColumn.set(key, [...(busyByColumn.get(key) ?? []), b])
+    }
 
   // --- dialogs ------------------------------------------------------------------
   const [draft, setDraft] = useState<AppointmentDraft | null>(null)
@@ -183,9 +205,9 @@ export function Calendar() {
   }
 
   // --- now line + initial scroll ----------------------------------------------
-  const [now, setNow] = useState(() => new Date())
+  const [now, setNow] = useState(() => wallNow())
   useEffect(() => {
-    const t = setInterval(() => setNow(new Date()), 60_000)
+    const t = setInterval(() => setNow(wallNow()), 60_000)
     return () => clearInterval(t)
   }, [])
   const scroller = useRef<HTMLDivElement>(null)
@@ -212,15 +234,19 @@ export function Calendar() {
       setSelectedId(a.id)
       return
     }
+    const target = e.target as HTMLElement
     ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+    const startMinutes = minutesOfDay(wall(a.startsAt))
     setDrag({
       appointment: a,
+      mode: target.closest("[data-resize]") ? "resize" : "move",
       pointerId: e.pointerId,
       originX: e.clientX,
       originY: e.clientY,
       moved: false,
-      col: view === "day" ? a.unitId : toDateParam(new Date(a.startsAt)),
-      startMinutes: minutesOfDay(new Date(a.startsAt)),
+      col: view === "day" ? a.unitId : toDateParam(wall(a.startsAt)),
+      startMinutes,
+      endMinutes: startMinutes + durationOf(a),
     })
   }
   const onPointerMove = (e: React.PointerEvent) => {
@@ -228,13 +254,24 @@ export function Calendar() {
     const dx = e.clientX - drag.originX
     const dy = e.clientY - drag.originY
     if (!drag.moved && Math.hypot(dx, dy) < 5) return
-    const original = minutesOfDay(new Date(drag.appointment.startsAt))
+    const original = minutesOfDay(wall(drag.appointment.startsAt))
     const duration = durationOf(drag.appointment)
+    if (drag.mode === "resize") {
+      const snappedEnd =
+        Math.round((original + duration + dy / pxPerMin) / slotMinutes) * slotMinutes
+      setDrag({
+        ...drag,
+        moved: true,
+        endMinutes: Math.min(Math.max(snappedEnd, original + slotMinutes), end),
+      })
+      return
+    }
     const snapped = Math.round((original + dy / pxPerMin) / slotMinutes) * slotMinutes
     setDrag({
       ...drag,
       moved: true,
       startMinutes: Math.min(Math.max(snapped, start), end - Math.min(duration, end - start)),
+      endMinutes: 0,
       col: columnAt(e.clientX, e.clientY) ?? drag.col,
     })
   }
@@ -246,16 +283,27 @@ export function Calendar() {
       setSelectedId(d.appointment.id)
       return
     }
+    const a = d.appointment
+    if (d.mode === "resize") {
+      const minutes = d.endMinutes - d.startMinutes
+      if (minutes === durationOf(a)) return
+      const endsAt = addMinutes(wall(a.startsAt), minutes)
+      const ok = await save(a.id, { endsAt: instant(endsAt).toISOString(), version: a.version })
+      if (ok) toast.success(`Süre ${minutes} dk, bitiş ${hhmm(d.endMinutes)}`)
+      return
+    }
     const column = columns.find((c) => c.key === d.col)
     if (!column) return
     const startsAt = addMinutes(startOfDay(column.date), d.startMinutes)
-    const a = d.appointment
-    if (startsAt.getTime() === Date.parse(a.startsAt) && (column.unitId ?? a.unitId) === a.unitId)
+    if (
+      instant(startsAt).getTime() === Date.parse(a.startsAt) &&
+      (column.unitId ?? a.unitId) === a.unitId
+    )
       return
     const ok = await save(a.id, {
       unitId: column.unitId ?? a.unitId,
-      startsAt: startsAt.toISOString(),
-      endsAt: addMinutes(startsAt, durationOf(a)).toISOString(),
+      startsAt: instant(startsAt).toISOString(),
+      endsAt: instant(addMinutes(startsAt, durationOf(a))).toISOString(),
       version: a.version,
     })
     if (ok) toast.success(`Randevu ${hhmm(d.startMinutes)} saatine taşındı`)
@@ -373,8 +421,6 @@ export function Calendar() {
             disabled={!visible.length}
             onClick={() => {
               const unitName = new Map((units.data ?? []).map((u) => [u.id, u.name]))
-              const time = (iso: string) =>
-                new Date(iso).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })
               exportCsv(
                 "appointments",
                 "randevular",
@@ -393,9 +439,9 @@ export function Calendar() {
                 [...visible]
                   .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))
                   .map((a) => [
-                    csvDate(a.startsAt),
-                    time(a.startsAt),
-                    time(a.endsAt),
+                    wall(a.startsAt).toLocaleDateString("tr-TR"),
+                    timeOf(a.startsAt),
+                    timeOf(a.endsAt),
                     `${a.patient.firstName} ${a.patient.lastName}`,
                     a.patient.fileNo,
                     a.patient.phoneE164 ? formatPhone(a.patient.phoneE164) : "",
@@ -524,12 +570,33 @@ export function Calendar() {
                     }}
                     onClick={(e) => onGridClick(e, c)}
                   >
+                    {(busyByColumn.get(c.key) ?? []).map((b) => (
+                      <div
+                        key={b.id}
+                        aria-hidden
+                        className="pointer-events-none absolute inset-x-0.5 overflow-hidden rounded-md border border-dashed border-muted-foreground/30 bg-muted/70 px-1.5 py-0.5 text-[11px] text-muted-foreground"
+                        style={{
+                          top: (minutesOfDay(wall(b.startsAt)) - start) * pxPerMin,
+                          height: Math.max(durationOf(b) * pxPerMin, 18),
+                        }}
+                      >
+                        Dolu
+                      </div>
+                    ))}
                     {events.map((a) => {
-                      const s = new Date(a.startsAt)
+                      const s = wall(a.startsAt)
                       const top = (minutesOfDay(s) - start) * pxPerMin
-                      const h = Math.max(durationOf(a) * pxPerMin, 18)
+                      const resizing =
+                        drag?.moved && drag.mode === "resize" && drag.appointment.id === a.id
+                      const h = Math.max(
+                        (resizing ? drag!.endMinutes - drag!.startMinutes : durationOf(a)) *
+                          pxPerMin,
+                        18,
+                      )
                       const l = lanes.get(a.id) ?? { lane: 0, lanes: 1 }
-                      const dragging = drag?.moved && drag.appointment.id === a.id
+                      const dragging =
+                        drag?.moved && drag.mode === "move" && drag.appointment.id === a.id
+                      const resizable = canWrite && a.status !== "cancelled"
                       return (
                         <button
                           key={a.id}
@@ -570,11 +637,23 @@ export function Calendar() {
                               {a.doctorName}
                             </span>
                           ) : null}
+                          {resizing ? (
+                            <span className="absolute right-1 bottom-0.5 rounded bg-background/90 px-1 text-[11px] font-medium tabular-nums">
+                              {hhmm(drag!.endMinutes)} · {drag!.endMinutes - drag!.startMinutes} dk
+                            </span>
+                          ) : null}
+                          {resizable ? (
+                            <span
+                              data-resize
+                              title="Süreyi değiştirmek için sürükleyin"
+                              className="absolute inset-x-0 bottom-0 h-2 cursor-ns-resize after:absolute after:bottom-0.5 after:left-1/2 after:h-0.5 after:w-6 after:-translate-x-1/2 after:rounded-full after:bg-current after:opacity-0 hover:after:opacity-40"
+                            />
+                          ) : null}
                         </button>
                       )
                     })}
 
-                    {drag?.moved && drag.col === c.key ? (
+                    {drag?.moved && drag.mode === "move" && drag.col === c.key ? (
                       <div
                         className="pointer-events-none absolute inset-x-0.5 z-10 rounded-md border-2 border-dashed border-primary bg-primary/15 px-1.5 py-0.5 text-xs font-medium"
                         style={{

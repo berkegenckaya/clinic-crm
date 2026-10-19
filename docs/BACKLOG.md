@@ -23,10 +23,10 @@ Durum: ✅ bitti · 🔄 sürüyor · ⏳ sırada · 💤 sonra. Tam faz planı:
 
 ## Teknik borç / iyileştirme
 
-- 💤 Amazon SES ile e-posta gönderimi (`MailService` şu an yalnız dev'de loglar) — **ilk deploy öncesi zorunlu**
+- ✅ Amazon SES ile e-posta gönderimi (K-040); kalan: sandbox çıkışı, bounce/complaint configuration set
 - 💤 `ensure_audit_partitions()` aylık çağrısı (worker, F3). Şu an 2027-01 sonrasına DEFAULT partition yazılır, veri kaybı yok.
 - 💤 Throttler ve oturum/üyelik önbelleği Valkey'e (ikinci API instance'ından önce)
-- 💤 Doctor `own` hasta kapsamı (`doctor_patient_scope`) — randevular gelince (F1)
+- ✅ Doctor `own` hasta kapsamı (K-037)
 - 💤 Şube kapsamı (membership.branch_ids) — randevu/kasa ile (F1/F2)
 - 💤 TOTP kod tekrar kullanımını engelle (son kullanılan adım)
 - 💤 TC/TOTP anahtarlarını KMS'e taşı, anahtar rotasyonu prosedürü
@@ -39,11 +39,13 @@ Durum: ✅ bitti · 🔄 sürüyor · ⏳ sırada · 💤 sonra. Tam faz planı:
 ## F1 — Klinik çekirdek
 
 - ✅ Randevu takvimi (K-019): gün/hafta, ünit sütunları, sürükle-bırak, çakışma uyarısı
-- ⏳ Randevu: süre sürükleme, realtime SSE, hekim `own` kapsamı, klinik saat dilimi ızgarası (şu an tarayıcı yerel saati; TR sabit UTC+3)
+- ✅ Randevu (K-038): süre sürükleme, canlı güncelleme (SSE + Valkey pub/sub), klinik saat dilimi (ayarlardan seçilir)
+- ✅ Hekim "yalnız kendi hastaları" kapsamı (K-037): RLS restrictive politikalar, takvimde "Dolu" blokları
+- 💤 Canlı güncellemeyi bildirimler ve tedavi listelerine yaymak; finans/kasa günlerini klinik saat dilimine taşımak
 - ✅ Tedaviler sayfası: klinik geneli bekleyen/teklif/yapılan tedaviler (şimdilik ilk 500 kayıt, sayfalama yok)
 - ✅ Odontogram + tedavi planı (K-020): anatomik FDI şema, yüzey seçimi, bulgular, çoklu plan + onay, tedavi kataloğu ayarı
 - ✅ Tedavi kullanım turu: bugün yapıldı, otomatik şema güncelleme, hızlı ekle, tedavi geçmişi, Tedaviler'de satır işlemleri + yan panel, plan hekimi düzenleme
-- ⏳ Odontogram devamı: bulgu düzenleme (şu an sil/yeniden ekle), köprü için diş aralığı, plan PDF/yazdırma (hastaya teklif + imza), plan durum adları ("Teklif / Kabul etti / Kabul etmedi"), "onaylı ama randevusu yok" takibi + randevu ver
+- ✅ Odontogram devamı (K-039): bulgu düzenleme, diş aralığı seçimi (köprü), plan durum adları "Teklif / Kabul etti / Kabul etmedi", "kabul edildi, randevusu yok" listesi + randevu ver (plan yazdırma + imza K-022'de vardı)
 - ✅ Anamnez (K-021): standart form, sürümler, kritik uyarı rozetleri
 - ✅ Dışa aktarma (K-022): teklif / tedavi geçmişi / hasta dosyası yazdırma sayfaları (PDF), Tedaviler/Hastalar/Randevular CSV, audit
 - ✅ Hasta kartı "Bilgiler" özeti (anamnez, tedavi, randevu kartları); Tedaviler sayfası hastaya göre gruplu + filtreler (K-023)
@@ -72,9 +74,11 @@ Randevu takvimi (hekim/ünit, sürükle-bırak, EXCLUDE çakışma koruması, re
 - ✅ AI maliyet (K-029): önbellek dostu istem, kullanım sayacı + aylık sınır, hafif model, model karşılaştırması
 - 💤 AI: kullanım sayacını Postgres'e taşıma (fatura/rapor için), plan bazında farklı sınır
 - ✅ AI proaktif (K-028): ⌘K, gösterge panelinde günün brifingi (uyarı/borç/bekleyen tedavi + asistana taslak), hasta kartında AI özet
-- AI sırada: sesli komut (bas-konuş → transkript → düzenle → gönder, OpenAI ucuz transcribe) + muayene diktesi (bulgu + plan → onay kartı); soru sorarak rapor (Raporlar); boşluk doldurma, tahsilat hatırlatma metni (İletişim); belgeden hasta oluşturma; klinik alışkanlıkları
+- AI: sesli komut/dikte kullanıcı kararıyla iptal (2026-10-19). Diğer AI fikirleri (soru sorarak rapor, boşluk doldurma, tahsilat metni, belgeden hasta) şimdilik beklemede (kullanıcı kararı 2026-10-19)
 - 💤 Bildirim: anlık iletim (SSE), e-posta/SMS kanalı (F3), kullanıcı bazında tür tercihleri, kritik stok ve online randevu türleri
 - 💤 Taksit hatırlatma SMS'i (F3)
+- ✅ SMS sağlayıcı hazırlığı (K-041): kliniğin Netgsm hesabı, test SMS'i, İletişim'den doğrudan SMS gönderimi
+- 💤 SMS: kuyruk + yeniden deneme (BullMQ, F3), teslim raporu, otomatik zamanlanmış hatırlatmalar; WhatsApp Business API (ACIK_SORULAR #11)
 - 💤 Diğer uzun listelere sayfalama (hastalar listesi zaten imleçli; Tedaviler gruplu liste)
 - ✅ Raporlar (K-030): Genel, Hekimler, Tedaviler, Randevular, Hastalar; Excel; AI `clinicReport`
 - ✅ Stok (K-031): malzemeler, hareketler (giriş/çıkış/sayım, alımda gider), tedavi malzemeleri ile otomatik düşüm, kritik stok bildirimi, AI `listStock` + `stock.move`

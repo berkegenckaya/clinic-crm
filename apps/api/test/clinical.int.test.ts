@@ -371,3 +371,41 @@ describe("exports", () => {
     ).toBe(404)
   })
 })
+
+describe("accepted plans without an appointment (K-039)", () => {
+  it("lists patients until they get an upcoming appointment", async () => {
+    const s = await setup()
+    const plan = (await s.c.post(`/patients/${s.patient.id}/treatment-plans`, { name: "Plan A" }))
+      .body
+    await s.c.post(`/treatment-plans/${plan.id}/items`, {
+      catalogId: s.byName("Fissür örtücü").id,
+      teeth: [16, 26],
+      price: 150_000,
+    })
+    // An offer (not yet accepted) is not on the list.
+    expect((await s.c.get("/treatment-plans/unscheduled")).body).toHaveLength(0)
+
+    const fresh = (await s.c.get(`/patients/${s.patient.id}/treatment-plans`)).body[0]
+    await s.c.patch(`/treatment-plans/${plan.id}`, { status: "approved", version: fresh.version })
+    const list = (await s.c.get("/treatment-plans/unscheduled")).body
+    expect(list).toHaveLength(1)
+    expect(list[0]).toMatchObject({
+      patient: { id: s.patient.id, firstName: "Ayşe" },
+      plans: 1,
+      items: 2,
+      amount: 300_000,
+      lastVisit: null,
+    })
+
+    const branch = (await s.c.get("/branches")).body[0]
+    const unit = (await s.c.post("/units", { branchId: branch.id, name: "Ünit 1" })).body
+    const start = new Date(Date.now() + 86_400_000)
+    await s.c.post("/appointments", {
+      patientId: s.patient.id,
+      unitId: unit.id,
+      startsAt: start.toISOString(),
+      endsAt: new Date(start.getTime() + 1_800_000).toISOString(),
+    })
+    expect((await s.c.get("/treatment-plans/unscheduled")).body).toHaveLength(0)
+  })
+})

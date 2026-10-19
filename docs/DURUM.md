@@ -1,6 +1,6 @@
 # Durum
 
-_Son güncelleme: 2026-10-18_
+_Son güncelleme: 2026-10-19_
 
 ## Nerede kaldık
 
@@ -114,6 +114,19 @@ Bekleyen F1 işleri:
 2. Bulgu düzenleme, köprü aralığı (BACKLOG).
 3. Randevu: süre değiştirme (alt kenardan sürükleme), hatırlatma (F3 SMS), realtime (SSE), hekim `own` kapsamı, klinik saat dilimine göre ızgara.
 
+## F1 tamamlandı + e-posta/SMS hazırlığı (K-037…K-041) — 2026-10-19, kullanıcı testi bekliyor, commit edilmedi
+
+Kullanıcı kararı (2026-10-19): sesli AI iptal; F1 bitirilecek; AI'daki diğer fikirler şimdilik çıkarıldı; SES e-posta ve SMS/WhatsApp için hazırlık.
+
+- **Hekim kapsamı (K-037, migration `0015_doctor_patient_scope`):** "Yalnız kendi hastaları" ayarı artık gerçekten uygulanıyor. RLS restrictive politikalarla çalışıyor (`patient_care_team` + `app.own_scope`). Takvimde diğer randevular "Dolu" görünüyor, çakışma kontrolü kapsam dışında yapılıyor.
+- **Takvim (K-038):** alt kenardan süre sürükleme; canlı güncelleme `GET /events` (SSE, Valkey pub/sub, `hooks/use-realtime.ts`); klinik saat dilimi (`wall()`/`instant()`, ayarlarda saat dilimi seçimi).
+- **Odontogram (K-039):** bulgu düzenleme penceresi, Shift/"Aralık seç" ile diş aralığı, plan durumları Teklif / Kabul etti / Kabul etmedi, "Kabul edildi, randevusu yok" (Tedaviler kartı + plan kartı uyarısı + Randevu ver; `GET /treatment-plans/unscheduled`).
+- **E-posta (K-040):** SES ile gönderim (`MAIL_FROM`; staging/production'da zorunlu, Kamal + deploy.yml + CI güncellendi), Türkçe metin + HTML şablonlar.
+- **SMS (K-041, migration `0016_sms_integration`):** kliniğin Netgsm hesabı (Klinik ayarları → SMS, şifre şifreli), test SMS'i, İletişim'de SMS doğrudan gönderilir (hata kodları Türkçe gösterilir). WhatsApp manuel kalıyor.
+- 114 entegrasyon testi (yeni: `scope.int.test.ts`, `sms.int.test.ts`, SSE, unscheduled) + birim testleri (netgsm, mail şablonları), lint/typecheck/format temiz, openapi.json güncel. Headless tarayıcıda doğrulananlar: süre sürükleme (30→60 dk), SSE ile yenilemesiz güncelleme, Londra saat diliminde 10:00 → 08:00, bulgu düzenleme, 13→23 aralık seçimi, randevusu yok uyarısı/kartı + Randevu ver, SMS ayarları, hekim olarak "Dolu" blokları (hasta adı görünmüyor), 390 px'te yatay taşma yok (ayarlar sekme şeridi kaydırılabilir yapıldı).
+- Lokal DB'ye 0015–0016 uygulandı.
+- Açık sorular #10–#12 (SMS ticari modeli, WhatsApp Business, `MAIL_FROM`).
+
 ## F0'da bilerek ertelenenler
 
 - Next.js panel/admin kabuğu → **kullanıcı UI'ı önce konuşmak istedi.**
@@ -129,6 +142,6 @@ Bekleyen F1 işleri:
 
 ## Sıradaki adım
 
-1. **Kullanıcı kararı (2026-10-18): sıradaki iş F1'in kalanı.** Dosya/röntgen (K-035) ve içe aktarma (K-036) bitti; kullanıcı K-036'dan sonra durmamı istedi, test edip haber verecek. Kalan sıra: randevu eklentileri (süre sürükleme, SSE, hekim `own`, klinik saat dilimi ızgarası) → odontogram devamı. K-033 + K-034 henüz commit edilmedi; commit kullanıcı isteyince yapılır. Kullanıcı kararı (2026-10-18): AWS en sona. Sıradaki aday: dosya/röntgen, rakipten içe aktarma, SES e-posta. Sıradaki AI işi: sesli komut + muayene diktesi; İletişim'de AI ile boşluk doldurma / tahsilat hatırlatma metni.
-2. F1 kalanları: randevu eklentileri, odontogram devamı.
-3. En son: AWS hesapları hazır olunca `docs/KURULUM.md` → bootstrap → global → staging apply → `DEPLOY_ENABLED=true` → ilk deploy (`setup: true`).
+1. **Kullanıcı testi:** K-035/K-036 ve bu oturumun işleri (K-037…K-041). Commit kullanıcı isteyince yapılacak.
+2. F1 bitti. F3'e geçerken: BullMQ worker (SMS kuyruğu/yeniden deneme, zamanlanmış hatırlatmalar, `ensure_audit_partitions`), Netgsm teslim raporu, ACIK_SORULAR #10/#11 kararları.
+3. En son: AWS hesapları hazır olunca `docs/KURULUM.md` → bootstrap → global → staging apply → GitHub değişkenleri (`MAIL_FROM` dahil) → `DEPLOY_ENABLED=true` → ilk deploy (`setup: true`). SES sandbox çıkışı başvurusu.

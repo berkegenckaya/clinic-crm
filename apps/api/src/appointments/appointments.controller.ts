@@ -38,6 +38,16 @@ export class AppointmentsController {
     return this.appointments.list(actor, query)
   }
 
+  /** Occupied slots without patient data (K-037). */
+  @RequirePermission("appointments.read")
+  @Get("busy")
+  busy(
+    @CurrentActor() actor: ClinicScopedActor,
+    @ZodQuery(listAppointmentsSchema) query: ListAppointmentsInput,
+  ) {
+    return this.appointments.busy(actor, query)
+  }
+
   @RequirePermission("appointments.read")
   @Get(":id")
   get(@CurrentActor() actor: ClinicScopedActor, @Param("id", uuid) id: string) {
