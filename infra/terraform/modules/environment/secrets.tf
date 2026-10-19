@@ -36,6 +36,8 @@ locals {
       CLOUDFLARE_ORIGIN_KEY  = tls_private_key.origin.private_key_pem
       # SSM rejects empty values; instrument.ts ignores anything not starting with https://.
       SENTRY_DSN = var.sentry_dsn == "" ? "disabled" : var.sentry_dsn
+      # env.ts treats "disabled" as no key (assistant off).
+      OPENAI_API_KEY = var.openai_api_key == "" ? "disabled" : var.openai_api_key
     },
     var.use_rds ? { DB_MASTER_SECRET_ARN = try(aws_db_instance.main[0].master_user_secret[0].secret_arn, "") } : {},
     var.use_rds ? {} : { POSTGRES_PASSWORD = random_password.db["postgres"].result },

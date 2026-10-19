@@ -82,3 +82,10 @@ variable "sentry_dsn" {
   default   = ""
   sensitive = true
 }
+
+variable "openai_api_key" {
+  description = "AI assistant (K-026); empty = assistant off"
+  type        = string
+  default     = ""
+  sensitive   = true
+}

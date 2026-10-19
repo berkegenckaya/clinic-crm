@@ -4,7 +4,7 @@ _Son güncelleme: 2026-10-19_
 
 ## Nerede kaldık
 
-**F0 (Temel + DevOps) kod tarafı tamam; AWS'ye henüz hiçbir şey kurulmadı.** Kod GitHub'da: private repo `berkegenckaya/clinic-crm` (`main`), CI yeşil. Deploy, repo değişkeni `DEPLOY_ENABLED=true` olana kadar atlanır.
+**F0 (Temel + DevOps) kod tarafı tamam; AWS'ye henüz hiçbir şey kurulmadı — bilinçli olarak, ilk pilot klinik gelene kadar (K-042).** Kod GitHub'da: private repo `berkegenckaya/clinic-crm` (`main`), CI yeşil. Deploy, repo değişkeni `DEPLOY_ENABLED=true` olana kadar atlanır.
 
 Hazır olanlar:
 
@@ -140,8 +140,19 @@ Kullanıcı kararı (2026-10-19): sesli AI iptal; F1 bitirilecek; AI'daki diğer
 - **K-028 (aynı gün):** ⌘K / Ctrl+K her sayfada asistanı açar; gösterge panelinde "Günün brifingi" (bugünkü hastalar + anamnez uyarısı, borç/geciken taksit, bekleyen tedavi; satırdan "Tahsilat"/"Randevu" asistanı taslakla açar); hasta kartında "AI özet" (istek üzerine, ad/anamnez modele gitmez). 76 entegrasyon testi; gerçek modelle ve headless tarayıcıda (masaüstü + 390px) doğrulandı.
 - **K-029 (aynı gün):** AI maliyeti — sayfa bağlamı mesaj metadata'sına (önbellek turlar arası tutar), `promptCacheKey`, kısa çıktı, 16 mesaj penceresi, ince şema, özet için `gpt-5.4-nano`, klinik başına aylık token sınırı (Valkey) + ayarlarda kullanım çubuğu. 7 model gerçek senaryolarla karşılaştırıldı. Kod varsayılanı gpt-5.4-mini; kullanıcı kararıyla lokal/test `.env`'de sohbet `gpt-5.4-nano` — prod öncesi yeniden değerlendirilecek (`docs/ACIK_SORULAR.md`).
 
+## Canlıya hazırlık (K-042) — 2026-10-19, commit edilmedi
+
+Kullanıcı kararı: müşteri yokken AWS açılmaz; alan adı birkaç gün içinde alınacak; ayrı AWS hesabı (Organizations); staging şimdilik yok; Sentry vb. izleme canlıya çıkınca bağlanacak.
+
+- **Web deploy edilebilir oldu:** `apps/web/Dockerfile` (standalone), `infra/kamal/web.yml` (+ `web.production.yml`, `web.staging.yml`), `/up` sağlık ucu, `admin.<alan>/` → `/admin`.
+- **deploy.yml:** staging `STAGING_ENABLED` ile isteğe bağlı; production API + web build/deploy/rollback; migration öncesi RDS snapshot (`infra/scripts/predeploy-snapshot.sh`, IAM `ci.tf`). CI: web imajı + Trivy (matrix), `web.yml` için `kamal config`.
+- **API:** `OPENAI_API_KEY` Terraform → SSM → Kamal (`"disabled"` = kapalı), `ASSISTANT_MODEL` GitHub değişkeni; `TRUST_PROXY_HOPS` (+ `proxy-ip.int.test.ts`); kamal-proxy `forward_headers`, SSE/AI için uzun zaman aşımı + tamponsuz yanıt.
+- **Web Sentry** (`@sentry/nextjs`, DSN yoksa kapalı, PHI temizleyici `lib/sentry-scrub.ts`).
+- **`pnpm prod:local`:** gerçek imajlar + kamal-proxy, http://app.localhost:8090. Burada bulunan iki gerçek hata düzeltildi (HATALAR): migration imajda sessizce hiçbir şey yapmıyordu; istemci IP'si uydurulabiliyordu / proxy IP'yi hiç iletmiyordu.
+- Doğrulananlar: iki imaj build + Trivy, `kamal config` (2 servis × 2 ortam), `terraform validate`, actionlint, shellcheck; provada `/up`, `/api/v1/ready`, giriş + 2FA, SSE 65 sn+ açık ve ping'ler anında, admin yönlendirmesi, migration (42 tablo).
+
 ## Sıradaki adım
 
 1. **Kullanıcı testi:** K-035/K-036 ve bu oturumun işleri (K-037…K-041). Commit kullanıcı isteyince yapılacak.
 2. F1 bitti. F3'e geçerken: BullMQ worker (SMS kuyruğu/yeniden deneme, zamanlanmış hatırlatmalar, `ensure_audit_partitions`), Netgsm teslim raporu, ACIK_SORULAR #10/#11 kararları.
-3. En son: AWS hesapları hazır olunca `docs/KURULUM.md` → bootstrap → global → staging apply → GitHub değişkenleri (`MAIL_FROM` dahil) → `DEPLOY_ENABLED=true` → ilk deploy (`setup: true`). SES sandbox çıkışı başvurusu.
+3. **AWS (ilk pilot klinik gelince):** kullanıcı alan adını alır + ayrı AWS hesabı (Organizations) + Activate başvurusu → `docs/KURULUM.md` adımları (staging'siz) → ilk deploy → Sentry (EU) + uptime izleme.

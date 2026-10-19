@@ -13,9 +13,11 @@ export const API_PREFIX = "api/v1"
 
 /** Builds the HTTP app; shared by main.ts and the integration tests. */
 export async function createApp(env: Env): Promise<NestFastifyApplication> {
+  const hops = env.TRUST_PROXY_HOPS
   const adapter = new FastifyAdapter({
-    // Behind Cloudflare → kamal-proxy; req.ip comes from X-Forwarded-For.
-    trustProxy: true,
+    // Behind Cloudflare → kamal-proxy; req.ip comes from X-Forwarded-For,
+    // counting only the hops we control (TRUST_PROXY_HOPS).
+    trustProxy: hops ? (_addr: string, hop: number) => hop < hops : true,
     bodyLimit: 1024 * 1024,
     // Signed local-store tokens (K-035) are a few hundred characters.
     routerOptions: { maxParamLength: 2048 },

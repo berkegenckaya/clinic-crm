@@ -1,0 +1,10 @@
+# Production: same hostnames as the API; admin.<domain>/ opens /admin (proxy.ts).
+proxy:
+  hosts:
+    - <%= ENV.fetch("APP_HOST") %>
+    - <%= ENV.fetch("ADMIN_HOST") %>
+
+env:
+  clear:
+    ADMIN_HOST: <%= ENV.fetch("ADMIN_HOST") %>
+    SENTRY_ENVIRONMENT: production

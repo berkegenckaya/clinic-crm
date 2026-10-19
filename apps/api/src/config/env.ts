@@ -17,6 +17,13 @@ const envSchema = z.object({
   DATA_ENCRYPTION_KEY: key32,
   /** HMAC key for searchable hashes (national id). Never rotate without re-hashing. */
   LOOKUP_HMAC_KEY: key32,
+  /**
+   * Proxies in front of the API whose X-Forwarded-For entries are trusted:
+   * Cloudflare + kamal-proxy = 2 in AWS. Unset = trust every entry (local
+   * development and tests only: a client could otherwise spoof its IP and
+   * slip past per-IP login limits).
+   */
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(1).max(5).optional(),
   /** Public origin of the web app, used in e-mail links. */
   APP_ORIGIN: z.url().default("http://localhost:3000"),
   /** Swagger UI + openapi.json at /api/docs. Defaults to off in production. */
@@ -26,11 +33,14 @@ const envSchema = z.object({
     .enum(["true", "false"])
     .default("true")
     .transform((v) => v === "true"),
-  /** AI assistant (K-026). Without a key the assistant is unavailable. */
+  /**
+   * AI assistant (K-026). Without a key the assistant is unavailable; SSM
+   * cannot hold an empty value, so AWS stores "disabled" instead.
+   */
   OPENAI_API_KEY: z
     .string()
     .optional()
-    .transform((v) => v || undefined),
+    .transform((v) => (v && v !== "disabled" ? v : undefined)),
   ASSISTANT_MODEL: z.string().min(1).default("gpt-5.4-mini"),
   /** Cheaper model for single-shot text (patient summary), K-029. */
   ASSISTANT_LIGHT_MODEL: z.string().min(1).default("gpt-5.4-nano"),

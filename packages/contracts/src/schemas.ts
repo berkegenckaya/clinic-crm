@@ -117,6 +117,8 @@ export const updatePatientSchema = patientSchema.partial().extend({
 export const listPatientsSchema = z.object({
   q: z.string().trim().max(100).optional(),
   cursor: z.string().max(200).optional(),
+  /** Numbered pages (1-based); the response then also carries `total`. Ignores `cursor`. */
+  page: z.coerce.number().int().min(1).max(100_000).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(25),
 })
 

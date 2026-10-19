@@ -325,3 +325,15 @@ Kullanıcı kararı (2026-10-19): F1 bitirilecek. Klinik ayarındaki "Hekimler h
 - WhatsApp manuel kalır (Business API şablon onayı ister, ACIK_SORULAR #11).
 - Kuyruk ve yeniden deneme F3'te (BullMQ worker) gelecek. Şimdilik istek içinde, 15 sn zaman aşımıyla çalışıyor; 200 mesajlık toplu gönderim tek istek. Teslim raporu (`/sms/rest/v2/report`) sonraya kaldı.
 - Testler sahte bir Netgsm sunucusuyla çalışır (`NETGSM_API_URL`).
+
+## K-042 Canlıya hazırlık: web servisi, staging'siz akış, yerel prova
+
+Kullanıcı kararı (2026-10-19): müşteri yokken AWS açılmaz (boşta ≈ $75–85/ay); kod hazır tutulur, ilk pilot klinik gerçek veri girmeye karar verince (ya da AWS Activate kredisi gelince) production kurulur. Mevcut AWS hesabı başka projede → AWS Organizations altında ayrı üye hesap. Staging şimdilik yok.
+
+- **Web ikinci Kamal servisi** (`infra/kamal/web.yml`, `clinic-web`): Next.js `output: "standalone"`, `apps/web/Dockerfile` (API imajıyla aynı desen, npm silinir). kamal-proxy `/api/*`'ı API'ye, kalan her şeyi web'e yollar; sağlık ucu `/up`. `admin.<alan>/` → `/admin` (`proxy.ts`, `ADMIN_HOST`).
+- **kamal-proxy ayarları:** `forward_headers: true` (TLS açıkken varsayılan kapalı; kapalıyken herkes proxy'nin IP'siyle görünürdü), API'de `response_timeout: 3600` + yanıt tamponlama kapalı (SSE ve AI akışı; yerelde ping'lerin anında geçtiği doğrulandı).
+- **İstemci IP'si:** `TRUST_PROXY_HOPS=2` (Cloudflare + kamal-proxy). Önceden `trustProxy: true` X-Forwarded-For'un en solunu, yani istemcinin uydurabileceği değeri alıyordu (IP bazlı sınırlar atlatılabilirdi). Ayar yoksa (lokal/test) eski davranış.
+- **Staging isteğe bağlı:** `deploy.yml`'de staging yalnız `STAGING_ENABLED=true` iken; yoksa production job'u imajları kendisi build eder (ECR etiketleri değişmez olduğu için yalnız staging atlandıysa). Production her zaman reviewer onaylı.
+- **Staging yerine güvenceler:** her production migration'ından önce RDS manuel snapshot (`infra/scripts/predeploy-snapshot.sh`, son 10 tutulur; deploy rolüne yalnız `clinic-crm-production-predeploy-*` için izin) ve `pnpm prod:local` (iki gerçek imaj + kamal-proxy aynı yönlendirmeyle, `infra/docker-compose.prod.yml`; S3/SES yerine lokal depo ve log).
+- **AI anahtarı:** Terraform `openai_api_key` → SSM `OPENAI_API_KEY` (boşsa `"disabled"`, env.ts anahtarsız sayar); model GitHub değişkeni `ASSISTANT_MODEL` (yoksa kod varsayılanı).
+- **Web Sentry:** `@sentry/nextjs`; DSN yoksa kapalı. Tarayıcı DSN'i build'de gömülür (`WEB_SENTRY_DSN` → `NEXT_PUBLIC_SENTRY_DSN`), kaynak haritaları yalnız `SENTRY_AUTH_TOKEN` varsa yüklenir ve sunulmaz. KVKK: `dataCollection` kapalı, olaylarda URL yalnız yol (id'ler `:id`, query yok), hata mesajı yalnız API kodu ise kalır, breadcrumb'lardan yalnız gezinme/istek yolu (tıklama metni ve konsol yok), replay ve tracing yok (`apps/web/lib/sentry-scrub.ts`).

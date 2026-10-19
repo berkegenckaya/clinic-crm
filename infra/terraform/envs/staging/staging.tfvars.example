@@ -4,3 +4,5 @@ admin_host            = "admin.staging.example.com"
 cloudflare_zone_id    = "<zone id>"
 deploy_ssh_public_key = "ssh-ed25519 AAAA... deploy@clinic-crm"
 github_repo           = "<owner>/clinic-crm"
+# Secrets come from the shell, not this file:
+#   export TF_VAR_sentry_dsn=... TF_VAR_openai_api_key=...

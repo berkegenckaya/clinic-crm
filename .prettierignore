@@ -4,3 +4,5 @@ pnpm-lock.yaml
 packages/db/drizzle/
 packages/contracts/openapi.json
 apps/web/next-env.d.ts
+# ERB conditional (Kamal), not plain YAML
+infra/kamal/web.yml

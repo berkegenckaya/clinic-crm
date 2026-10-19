@@ -1,0 +1,83 @@
+# Production rehearsal on this machine (K-042: no staging). The real API and
+# web images behind kamal-proxy with the same routing as AWS (/api → API,
+# everything else → web). Run with `pnpm prod:local` (infra/scripts/prod-local.sh).
+# Differences from AWS: plain HTTP on :8090, local file store instead of S3,
+# e-mails only logged, local Postgres instead of RDS.
+name: clinic-crm-prod-local
+
+x-api-env:
+  &api-env # development = local file store and logged e-mails (production demands S3 and SES).
+  NODE_ENV: development
+  SWAGGER_ENABLED: "false"
+  DATABASE_URL: postgres://clinic_app:app@postgres:5432/clinic
+  VALKEY_URL: redis://valkey:6379
+  JWT_SECRET: ${JWT_SECRET:?run pnpm prod:local}
+  DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY:?run pnpm prod:local}
+  LOOKUP_HMAC_KEY: ${LOOKUP_HMAC_KEY:?run pnpm prod:local}
+  APP_ORIGIN: http://app.localhost:8090
+  COOKIE_SECURE: "false"
+  # No Cloudflare locally: kamal-proxy is the only hop.
+  TRUST_PROXY_HOPS: "1"
+  STORAGE_DIR: /data/storage
+  OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+  ASSISTANT_MODEL: ${ASSISTANT_MODEL:-gpt-5.4-mini}
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: clinic
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./postgres/init-roles.sh:/docker-entrypoint-initdb.d/01-init-roles.sh:ro
+      - ../packages/db/bootstrap/bootstrap.sql:/docker-entrypoint-initdb.d/bootstrap.sql.in:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d clinic"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    command: ["valkey-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - valkeydata:/data
+
+  # One-off, like infra/scripts/migrate.sh on the host.
+  migrate:
+    image: clinic-api:local
+    profiles: [tools]
+    environment:
+      DATABASE_MIGRATOR_URL: postgres://clinic_migrator:migrator@postgres:5432/clinic
+    command: ["node", "node_modules/@clinic/db/dist/migrate.js"]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  api:
+    image: clinic-api:local
+    environment: *api-env
+    volumes:
+      - storage:/data/storage
+    depends_on:
+      postgres: { condition: service_healthy }
+      valkey: { condition: service_started }
+
+  web:
+    image: clinic-web:local
+    environment:
+      ADMIN_HOST: admin.localhost:8090
+
+  proxy:
+    image: basecamp/kamal-proxy:v0.9.2
+    ports:
+      - "8090:80"
+    volumes:
+      - proxydata:/home/kamal-proxy/.config/kamal-proxy
+
+volumes:
+  pgdata:
+  valkeydata:
+  storage:
+  proxydata:

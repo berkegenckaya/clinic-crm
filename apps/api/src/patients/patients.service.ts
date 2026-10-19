@@ -161,7 +161,8 @@ export class PatientsService {
 
   /**
    * Turkish-aware search over name and phone (trigram index), newest first,
-   * cursor = id of the last row (UUIDv7 ids sort by creation time).
+   * cursor = id of the last row (UUIDv7 ids sort by creation time), or a
+   * numbered `page` with the total match count for page links.
    */
   list(actor: ClinicScopedActor | PlatformActor, input: ListPatientsInput, clinicId?: string) {
     return this.db.tx(
@@ -177,6 +178,21 @@ export class PatientsService {
           conditions.push(
             sql`${patients.searchText} like '%' || app.normalize_search(${term}) || '%'`,
           )
+        }
+        if (input.page) {
+          const items = await tx
+            .select(listColumns)
+            .from(patients)
+            .where(and(...conditions))
+            .orderBy(desc(patients.id))
+            .limit(input.limit)
+            .offset((input.page - 1) * input.limit)
+          const [count] = await tx
+            .select({ n: sql<number>`count(*)::int` })
+            .from(patients)
+            .where(and(...conditions))
+          const more = input.page * input.limit < count!.n
+          return { items, nextCursor: more ? items.at(-1)!.id : null, total: count!.n }
         }
         if (input.cursor) conditions.push(lt(patients.id, input.cursor))
         const rows = await tx

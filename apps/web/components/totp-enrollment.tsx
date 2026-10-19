@@ -46,8 +46,10 @@ export function TotpEnrollment({ onDone, platform }: { onDone: () => void; platf
       await client.post(`${base}/totp/enable`, { code })
       // Drop the cached session (it says "2FA not done"); invalidate alone keeps
       // serving it to the next page while it refetches, which redirects back here.
+      // invalidateQueries also skips inactive queries (the /two-factor page has no
+      // useMe observer), so refetch explicitly before leaving.
       if (platform) queryClient.removeQueries({ queryKey: PLATFORM_ME_KEY })
-      else await queryClient.invalidateQueries({ queryKey: ME_KEY })
+      else await queryClient.refetchQueries({ queryKey: ME_KEY })
       onDone()
     } catch (e) {
       setError(errorMessage(e))

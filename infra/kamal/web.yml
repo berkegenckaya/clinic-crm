@@ -1,0 +1,64 @@
+# Kamal deploy for the web app (Next.js clinic panel + Super Admin, K-042).
+#   kamal deploy -c infra/kamal/web.yml -d staging|production
+# Same host, registry and SSM tunnel as the API (deploy.yml). kamal-proxy sends
+# /api/* to clinic-api and everything else here.
+
+service: clinic-web
+image: clinic-crm/web
+
+servers:
+  web:
+    hosts:
+      - <%= ENV.fetch("KAMAL_HOST") %>
+
+registry:
+  server: <%= ENV.fetch("ECR_REGISTRY") %>
+  username: AWS
+  password:
+    - KAMAL_REGISTRY_PASSWORD
+
+builder:
+  arch: arm64
+  context: .
+  dockerfile: apps/web/Dockerfile
+  # Browser error reporting (public DSN, baked in). Source maps are uploaded to
+  # Sentry only when SENTRY_AUTH_TOKEN is set in CI.
+  args:
+    NEXT_PUBLIC_SENTRY_DSN: "<%= ENV.fetch("WEB_SENTRY_DSN", "") %>"
+    SENTRY_ORG: "<%= ENV.fetch("SENTRY_ORG", "") %>"
+    SENTRY_PROJECT: "<%= ENV.fetch("SENTRY_WEB_PROJECT", "") %>"
+<% if ENV["SENTRY_AUTH_TOKEN"].to_s != "" %>
+  secrets:
+    - SENTRY_AUTH_TOKEN
+<% end %>
+
+ssh:
+  user: deploy
+  proxy_command: aws ssm start-session --target %h --document-name AWS-StartSSHSession --parameters portNumber=%p
+
+proxy:
+  app_port: 3000
+  ssl:
+    certificate_pem: CLOUDFLARE_ORIGIN_CERT
+    private_key_pem: CLOUDFLARE_ORIGIN_KEY
+  forward_headers: true
+  healthcheck:
+    path: /up
+    interval: 3
+    timeout: 3
+
+env:
+  clear:
+    # Server-side errors (rendering, proxy.ts); same DSN as the browser.
+    SENTRY_DSN: "<%= ENV.fetch("WEB_SENTRY_DSN", "") %>"
+
+logging:
+  driver: awslogs
+  options:
+    awslogs-region: eu-central-1
+    awslogs-group: <%= ENV.fetch("LOG_GROUP") %>
+    awslogs-stream: web
+
+retain_containers: 5
+deploy_timeout: 60
+secrets_path: infra/kamal/secrets

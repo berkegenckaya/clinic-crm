@@ -22,6 +22,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { Fragment, useMemo, useState } from "react"
 import { toast } from "sonner"
 import { AnamnesisAlerts } from "@/components/anamnesis/patient-anamnesis"
+import { ListPager, usePages } from "@/components/list-pager"
 import { PageHeader } from "@/components/page-header"
 import { PatientTreatment } from "@/components/treatment/patient-treatment"
 import { Badge } from "@/components/ui/badge"
@@ -291,6 +292,13 @@ export function Treatments() {
     }
     return list.sort(compare[sort])
   }, [rows, sort, view])
+
+  // 25 patients per page; any filter, sort or tab change goes back to page 1.
+  const pager = usePages(
+    groups,
+    25,
+    [view, doctor, range?.from, range?.to, q, category, waiting, sort].join("|"),
+  )
 
   const filtered = q.trim() !== "" || category !== "all" || (view !== "done" && waiting !== "all")
   const allOpen = !!groups?.length && groups.every((g) => expanded.has(g.patient.id))
@@ -595,7 +603,7 @@ export function Treatments() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {groups.map((g) => {
+                {pager.rows.map((g) => {
                   const isOpen = expanded.has(g.patient.id)
                   const age = (now - g.date) / DAY
                   return (
@@ -743,6 +751,7 @@ export function Treatments() {
               </TableFooter>
             </Table>
           )}
+          {groups?.length ? <ListPager {...pager} label="hasta" /> : null}
         </CardContent>
       </Card>
 

@@ -15,6 +15,9 @@ set -euo pipefail
 aws ecr get-login-password --region eu-central-1 | docker login --username AWS --password-stdin $registry >/dev/null
 url=\$(aws ssm get-parameter --region eu-central-1 --with-decryption --name /clinic-crm/$env/DATABASE_MIGRATOR_URL --query Parameter.Value --output text)
 docker pull -q $image >/dev/null
-docker run --rm --network kamal -e DATABASE_MIGRATOR_URL="\$url" $image node node_modules/@clinic/db/dist/migrate.js
+# The script must confirm it ran: an exit code of 0 alone once hid a no-op.
+out=\$(docker run --rm --network kamal -e DATABASE_MIGRATOR_URL="\$url" $image node node_modules/@clinic/db/dist/migrate.js 2>&1)
+echo "\$out"
+echo "\$out" | grep -q "migrations applied"
 EOF
 "$here/run-on-host.sh" "$instance" "$script"

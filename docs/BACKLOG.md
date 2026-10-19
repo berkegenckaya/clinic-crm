@@ -18,11 +18,13 @@ Durum: ✅ bitti · 🔄 sürüyor · ⏳ sırada · 💤 sonra. Tam faz planı:
 - ✅ Super Admin paneli (K-033): `/admin` — genel bakış, klinikler (detay, deneme uzat, askıya al), destek erişimi (salt okuma), kayıt izi
 - ✅ Super Admin operasyonları (K-034): modül kapatma, klinik başına AI kotası + aylık ek, etiket + iç notlar, kullanıcı desteği (şifre sıfırlama, kilit, 2FA, oturum, sahiplik devri), duyurular, başlangıç hunisi + takılan klinikler, sistem sağlığı
 - 💤 Super Admin: platform ekibi yönetimi (ekle/pasifleştir/rol), abonelik/faturalama (F6), kimliğe bürünme, KVKK veri dışa aktarma/hesap kapatma, 5xx sayacını Valkey'e taşıma (çok örnek)
-- ⏳ İlk AWS kurulumu + ilk deploy (kullanıcı hesapları)
+- ✅ Canlıya hazırlık (K-042): web imajı + Kamal servisi, staging'siz akış, RDS snapshot, `pnpm prod:local`, web Sentry, IP/migration düzeltmeleri
+- ⏳ İlk AWS kurulumu + ilk deploy — ilk pilot klinik gelince (alan adı, ayrı AWS hesabı)
 - ✅ Kurulum kontrol listesi (gösterge panelinde)
 
 ## Teknik borç / iyileştirme
 
+- ✅ Numaralı sayfalama: ortak `ListPager` (1 2 3 … 11), Hastalar sunucu tarafı (`?page=` + `total`, adreste `?sayfa=`), Tedaviler 25 hasta/sayfa; `pnpm local:demo-data` demo klinik verisi
 - ✅ Amazon SES ile e-posta gönderimi (K-040); kalan: sandbox çıkışı, bounce/complaint configuration set
 - 💤 `ensure_audit_partitions()` aylık çağrısı (worker, F3). Şu an 2027-01 sonrasına DEFAULT partition yazılır, veri kaybı yok.
 - 💤 Throttler ve oturum/üyelik önbelleği Valkey'e (ikinci API instance'ından önce)

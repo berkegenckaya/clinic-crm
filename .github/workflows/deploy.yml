@@ -1,8 +1,10 @@
 name: Deploy
 
-# main → CI → staging (automatic) → production (manual approval in the
-# GitHub Environment "production"). One image per commit, built once, promoted
-# unchanged. docs/KURULUM.md lists the GitHub Environment variables/secrets.
+# main → CI → staging (optional, automatic) → production (manual approval in
+# the GitHub Environment "production"). Two services per commit — the API
+# (infra/kamal/deploy.yml) and the web app (infra/kamal/web.yml) — each image
+# built once and promoted unchanged. docs/KURULUM.md lists the GitHub
+# Environment variables/secrets.
 on:
   push:
     branches: [main]
@@ -21,19 +23,23 @@ permissions:
   contents: read
   id-token: write # GitHub OIDC → AWS role, no stored AWS keys
 
+# Each deploy job repeats the same env block: GitHub Environment variables
+# (vars.*) resolve only inside a job bound to that environment.
+
 jobs:
   ci:
     if: inputs.rollback_to == ''
     uses: ./.github/workflows/ci.yml
 
   # Until AWS is set up (docs/KURULUM.md) pushes only run CI: set the
-  # repository variable DEPLOY_ENABLED=true to turn deploys on.
+  # repository variable DEPLOY_ENABLED=true to turn deploys on. Staging is
+  # off until STAGING_ENABLED=true (K-042); production then builds the images.
   staging:
     needs: ci
-    if: vars.DEPLOY_ENABLED == 'true'
+    if: vars.DEPLOY_ENABLED == 'true' && vars.STAGING_ENABLED == 'true'
     environment: staging
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 45
     concurrency: { group: deploy-staging, cancel-in-progress: false }
     env:
       KAMAL_HOST: ${{ vars.KAMAL_HOST }}
@@ -42,6 +48,13 @@ jobs:
       ADMIN_HOST: ${{ vars.ADMIN_HOST }}
       FILES_BUCKET: ${{ vars.FILES_BUCKET }}
       MAIL_FROM: ${{ vars.MAIL_FROM }}
+      ASSISTANT_MODEL: ${{ vars.ASSISTANT_MODEL }}
+      # Web error reporting (optional): public DSN baked into the web image;
+      # SENTRY_AUTH_TOKEN only uploads source maps.
+      WEB_SENTRY_DSN: ${{ vars.WEB_SENTRY_DSN }}
+      SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+      SENTRY_WEB_PROJECT: ${{ vars.SENTRY_WEB_PROJECT }}
+      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/kamal-setup
@@ -49,8 +62,10 @@ jobs:
           role-arn: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
           ssh-key: ${{ secrets.DEPLOY_SSH_KEY }}
           host: ${{ vars.KAMAL_HOST }}
-      - name: Build and push image (arm64)
-        run: kamal build push -c infra/kamal/deploy.yml -d staging --version ${{ github.sha }}
+      - name: Build and push images (arm64)
+        run: |
+          kamal build push -c infra/kamal/deploy.yml -d staging --version ${{ github.sha }}
+          kamal build push -c infra/kamal/web.yml -d staging --version ${{ github.sha }}
       # Fresh host: proxy + accessories first, then roles/schema, then the
       # normal migrate + deploy steps below.
       - name: First-time host setup
@@ -62,15 +77,24 @@ jobs:
       - name: Migrate database
         run: infra/scripts/migrate.sh staging "${{ vars.KAMAL_HOST }}" "$ECR_REGISTRY/clinic-crm/api:${{ github.sha }}"
       - name: Deploy
-        run: kamal deploy -c infra/kamal/deploy.yml -d staging --skip-push --version ${{ github.sha }}
+        run: |
+          kamal deploy -c infra/kamal/deploy.yml -d staging --skip-push --version ${{ github.sha }}
+          kamal deploy -c infra/kamal/web.yml -d staging --skip-push --version ${{ github.sha }}
       - name: Smoke test
-        run: curl --fail --silent --show-error --retry 5 --retry-all-errors "https://${{ vars.APP_HOST }}/api/v1/ready"
+        run: |
+          curl --fail --silent --show-error --retry 5 --retry-all-errors "https://${{ vars.APP_HOST }}/api/v1/ready"
+          curl --fail --silent --show-error --retry 5 --retry-all-errors "https://${{ vars.APP_HOST }}/up"
 
   production:
-    needs: staging
+    needs: [ci, staging]
+    # Runs after a successful staging deploy, or straight after CI while
+    # staging is off (skipped).
+    if: >-
+      !cancelled() && vars.DEPLOY_ENABLED == 'true' && needs.ci.result == 'success'
+      && (needs.staging.result == 'success' || needs.staging.result == 'skipped')
     environment: production # required reviewers configured in GitHub
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     concurrency: { group: deploy-production, cancel-in-progress: false }
     env:
       KAMAL_HOST: ${{ vars.KAMAL_HOST }}
@@ -79,6 +103,13 @@ jobs:
       ADMIN_HOST: ${{ vars.ADMIN_HOST }}
       FILES_BUCKET: ${{ vars.FILES_BUCKET }}
       MAIL_FROM: ${{ vars.MAIL_FROM }}
+      ASSISTANT_MODEL: ${{ vars.ASSISTANT_MODEL }}
+      # Web error reporting (optional): public DSN baked into the web image;
+      # SENTRY_AUTH_TOKEN only uploads source maps.
+      WEB_SENTRY_DSN: ${{ vars.WEB_SENTRY_DSN }}
+      SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+      SENTRY_WEB_PROJECT: ${{ vars.SENTRY_WEB_PROJECT }}
+      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/kamal-setup
@@ -86,6 +117,12 @@ jobs:
           role-arn: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
           ssh-key: ${{ secrets.DEPLOY_SSH_KEY }}
           host: ${{ vars.KAMAL_HOST }}
+      # ECR tags are immutable: build only when staging did not already push.
+      - name: Build and push images (arm64)
+        if: needs.staging.result == 'skipped'
+        run: |
+          kamal build push -c infra/kamal/deploy.yml -d production --version ${{ github.sha }}
+          kamal build push -c infra/kamal/web.yml -d production --version ${{ github.sha }}
       # Fresh host: proxy + accessories first, then roles/schema, then the
       # normal migrate + deploy steps below.
       - name: First-time host setup
@@ -94,14 +131,22 @@ jobs:
           kamal proxy boot -c infra/kamal/deploy.yml -d production
           kamal accessory boot all -c infra/kamal/deploy.yml -d production
           infra/scripts/db-bootstrap.sh production "${{ vars.KAMAL_HOST }}"
+      # Restore point in case a migration goes wrong (docs/DR.md).
+      - name: Snapshot database
+        if: ${{ !inputs.setup }}
+        run: infra/scripts/predeploy-snapshot.sh production
       # Only backward-compatible (expand/contract) migrations, so the old
       # version keeps working while the new one starts (CLAUDE.md).
       - name: Migrate database
         run: infra/scripts/migrate.sh production "${{ vars.KAMAL_HOST }}" "$ECR_REGISTRY/clinic-crm/api:${{ github.sha }}"
-      - name: Deploy (same image as staging)
-        run: kamal deploy -c infra/kamal/deploy.yml -d production --skip-push --version ${{ github.sha }}
+      - name: Deploy
+        run: |
+          kamal deploy -c infra/kamal/deploy.yml -d production --skip-push --version ${{ github.sha }}
+          kamal deploy -c infra/kamal/web.yml -d production --skip-push --version ${{ github.sha }}
       - name: Smoke test
-        run: curl --fail --silent --show-error --retry 5 --retry-all-errors "https://${{ vars.APP_HOST }}/api/v1/ready"
+        run: |
+          curl --fail --silent --show-error --retry 5 --retry-all-errors "https://${{ vars.APP_HOST }}/api/v1/ready"
+          curl --fail --silent --show-error --retry 5 --retry-all-errors "https://${{ vars.APP_HOST }}/up"
 
   rollback:
     if: inputs.rollback_to != ''
@@ -116,6 +161,13 @@ jobs:
       ADMIN_HOST: ${{ vars.ADMIN_HOST }}
       FILES_BUCKET: ${{ vars.FILES_BUCKET }}
       MAIL_FROM: ${{ vars.MAIL_FROM }}
+      ASSISTANT_MODEL: ${{ vars.ASSISTANT_MODEL }}
+      # Web error reporting (optional): public DSN baked into the web image;
+      # SENTRY_AUTH_TOKEN only uploads source maps.
+      WEB_SENTRY_DSN: ${{ vars.WEB_SENTRY_DSN }}
+      SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+      SENTRY_WEB_PROJECT: ${{ vars.SENTRY_WEB_PROJECT }}
+      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/kamal-setup
@@ -124,4 +176,6 @@ jobs:
           ssh-key: ${{ secrets.DEPLOY_SSH_KEY }}
           host: ${{ vars.KAMAL_HOST }}
       - name: Roll back
-        run: kamal rollback -c infra/kamal/deploy.yml -d production "${{ inputs.rollback_to }}"
+        run: |
+          kamal rollback -c infra/kamal/deploy.yml -d production "${{ inputs.rollback_to }}"
+          kamal rollback -c infra/kamal/web.yml -d production "${{ inputs.rollback_to }}"

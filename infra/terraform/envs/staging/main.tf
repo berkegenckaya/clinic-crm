@@ -51,6 +51,7 @@ module "env" {
   deploy_ssh_public_key = var.deploy_ssh_public_key
   github_repo           = var.github_repo
   sentry_dsn            = var.sentry_dsn
+  openai_api_key        = var.openai_api_key
 }
 
 output "github_environment" {
@@ -59,6 +60,7 @@ output "github_environment" {
     KAMAL_HOST          = module.env.kamal_host
     AWS_DEPLOY_ROLE_ARN = module.env.deploy_role_arn
     LOG_GROUP           = module.env.log_group
+    FILES_BUCKET        = module.env.files_bucket
     APP_HOST            = var.app_host
     ADMIN_HOST          = var.admin_host
   }

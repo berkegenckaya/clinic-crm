@@ -193,4 +193,21 @@ describe("patients", () => {
     expect(page2.items).toHaveLength(2)
     expect(page2.nextCursor).toBeNull()
   })
+
+  it("paginates with page numbers and a total", async () => {
+    const { client } = await signupOwner(app)
+    for (let i = 0; i < 5; i++)
+      await client.post("/patients", { firstName: `Numara${i}`, lastName: "Test" })
+    const page1 = (await client.get("/patients?limit=2&page=1")).body
+    const page3 = (await client.get("/patients?limit=2&page=3")).body
+    expect(page1).toMatchObject({ total: 5 })
+    expect(page1.items.map((p: { firstName: string }) => p.firstName)).toEqual([
+      "Numara4",
+      "Numara3",
+    ])
+    expect(page3.items.map((p: { firstName: string }) => p.firstName)).toEqual(["Numara0"])
+    expect(page3.nextCursor).toBeNull()
+    const found = (await client.get("/patients?q=numara2&page=1")).body
+    expect(found.total).toBe(1)
+  })
 })

@@ -33,7 +33,7 @@ resource "aws_iam_role_policy" "deploy" {
   role = aws_iam_role.deploy.id
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [
+    Statement = concat([
       { Sid = "EcrLogin", Effect = "Allow", Action = "ecr:GetAuthorizationToken", Resource = "*" },
       {
         Sid    = "EcrPush"
@@ -75,7 +75,25 @@ resource "aws_iam_role_policy" "deploy" {
         Action   = ["ec2:StartInstances"]
         Resource = aws_instance.app.arn
       },
-    ]
+      ],
+      # Snapshot right before each production migration (no staging, K-042);
+      # deploy.yml keeps the last 10 and deletes older ones.
+      [for st in [
+        {
+          Sid      = "PreDeploySnapshot"
+          Effect   = "Allow"
+          Action   = ["rds:CreateDBSnapshot", "rds:AddTagsToResource"]
+          Resource = [local.db_arn, "arn:aws:rds:${local.region}:${local.account_id}:snapshot:${local.name}-predeploy-*"]
+        },
+        {
+          Sid      = "PreDeploySnapshotCleanup"
+          Effect   = "Allow"
+          Action   = ["rds:DeleteDBSnapshot"]
+          Resource = "arn:aws:rds:${local.region}:${local.account_id}:snapshot:${local.name}-predeploy-*"
+        },
+        { Sid = "PreDeploySnapshotStatus", Effect = "Allow", Action = ["rds:DescribeDBSnapshots"], Resource = "*" },
+      ] : st if var.use_rds],
+    )
   })
 }
 

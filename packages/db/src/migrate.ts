@@ -1,4 +1,5 @@
-import { fileURLToPath } from "node:url"
+import { realpathSync } from "node:fs"
+import { fileURLToPath, pathToFileURL } from "node:url"
 import { drizzle } from "drizzle-orm/node-postgres"
 import { migrate } from "drizzle-orm/node-postgres/migrator"
 import pg from "pg"
@@ -15,7 +16,11 @@ export async function runMigrations(migratorUrl: string): Promise<void> {
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+// Entry point check on real paths: in the Docker image node_modules/@clinic/db
+// is a pnpm symlink, so the raw argv path never equals import.meta.url and the
+// migration silently did nothing (docs/HATALAR.md).
+const entry = process.argv[1] ? pathToFileURL(realpathSync(process.argv[1])).href : ""
+if (import.meta.url === entry) {
   const url = process.env.DATABASE_MIGRATOR_URL
   if (!url) {
     console.error("DATABASE_MIGRATOR_URL is not set")

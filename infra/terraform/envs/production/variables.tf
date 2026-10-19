@@ -9,3 +9,10 @@ variable "sentry_dsn" {
   default   = ""
   sensitive = true
 }
+
+# Pass with TF_VAR_openai_api_key instead of writing it into the tfvars file.
+variable "openai_api_key" {
+  type      = string
+  default   = ""
+  sensitive = true
+}

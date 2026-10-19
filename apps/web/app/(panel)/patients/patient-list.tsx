@@ -1,10 +1,11 @@
 "use client"
 
-import { useInfiniteQuery } from "@tanstack/react-query"
+import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { Download, Search, UserPlus, UserRound } from "lucide-react"
 import { toast } from "sonner"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useState } from "react"
+import { ListPager } from "@/components/list-pager"
 import { PageHeader } from "@/components/page-header"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -74,51 +75,47 @@ export function PatientList() {
       setExporting(false)
     }
   }
-  const [q, setQ] = useState("")
-  const [search, setSearch] = useState("")
-  const sentinel = useRef<HTMLDivElement>(null)
+  const [q, setQ] = useState(() => params.get("q") ?? "")
+  const search = params.get("q") ?? ""
+  // 1-based page in the URL (?sayfa=3) so "back" from a patient lands on the same page.
+  const page = Math.max(1, Number(params.get("sayfa")) || 1)
 
   // The dialog state lives in the URL (?new=1) so the sidebar button can open it.
   const dialogOpen = params.get("new") === "1" && canWrite
-  const setDialogOpen = (open: boolean) => {
+  const setParams = (changes: Record<string, string | null>) => {
     const next = new URLSearchParams(params)
-    if (open) next.set("new", "1")
-    else next.delete("new")
+    for (const [k, v] of Object.entries(changes)) {
+      if (v) next.set(k, v)
+      else next.delete(k)
+    }
     const s = next.toString()
     router.replace(s ? `${pathname}?${s}` : pathname, { scroll: false })
   }
+  const setDialogOpen = (open: boolean) => setParams({ new: open ? "1" : null })
 
-  // Debounce: one request after typing pauses, not one per keystroke.
+  // Debounce: one request after typing pauses, not one per keystroke. A new
+  // search starts again from the first page.
   useEffect(() => {
-    const t = setTimeout(() => setSearch(q.trim()), 250)
+    const t = setTimeout(() => {
+      if (q.trim() !== search) setParams({ q: q.trim() || null, sayfa: null })
+    }, 250)
     return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only the typed text triggers it
   }, [q])
 
-  const list = useInfiniteQuery({
-    queryKey: ["patients", "list", search, PAGE_SIZE],
-    queryFn: ({ pageParam }) =>
-      api.get<Page<PatientListItem>>(
-        `/patients${qs({ q: search, cursor: pageParam, limit: PAGE_SIZE })}`,
-      ),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) => last.nextCursor ?? undefined,
+  const list = useQuery({
+    queryKey: ["patients", "list", search, page, PAGE_SIZE],
+    queryFn: () =>
+      api.get<Page<PatientListItem>>(`/patients${qs({ q: search, page, limit: PAGE_SIZE })}`),
+    placeholderData: keepPreviousData,
   })
-  const { hasNextPage, isFetchingNextPage, fetchNextPage } = list
-  const items = list.data?.pages.flatMap((p) => p.items) ?? []
-
-  // Infinite scroll: load the next page when the sentinel scrolls into view.
-  useEffect(() => {
-    const el = sentinel.current
-    if (!el || !hasNextPage) return
-    const io = new IntersectionObserver(
-      ([e]) => e?.isIntersecting && !isFetchingNextPage && fetchNextPage(),
-      {
-        rootMargin: "300px",
-      },
-    )
-    io.observe(el)
-    return () => io.disconnect()
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage])
+  const items = list.data?.items ?? []
+  const total = list.data?.total ?? 0
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE))
+  const setPage = (p: number) => {
+    setParams({ sayfa: p > 0 ? String(p + 1) : null })
+    window.scrollTo({ top: 0 })
+  }
 
   const open = (id: string) => router.push(`/patients/${id}`)
 
@@ -157,7 +154,7 @@ export function PatientList() {
 
       {list.isError ? (
         <p className="text-sm text-destructive">{errorMessage(list.error)}</p>
-      ) : list.isSuccess && items.length === 0 ? (
+      ) : list.isSuccess && total === 0 ? (
         <Empty className="border">
           <EmptyHeader>
             <EmptyMedia variant="icon">
@@ -232,11 +229,19 @@ export function PatientList() {
                   ))}
             </TableBody>
           </Table>
-          <div ref={sentinel} className="flex justify-center py-3">
-            {isFetchingNextPage ? <Spinner className="text-muted-foreground" /> : null}
-          </div>
         </Card>
       )}
+      {list.isSuccess && total > 0 ? (
+        <ListPager
+          page={Math.min(page, pages) - 1}
+          pages={pages}
+          total={total}
+          size={PAGE_SIZE}
+          setPage={setPage}
+          label="hasta"
+          className="pt-0"
+        />
+      ) : null}
 
       <NewPatientDialog open={dialogOpen} onOpenChange={setDialogOpen} />
     </>

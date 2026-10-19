@@ -28,18 +28,28 @@ ssh:
 
 proxy:
   app_port: 4000
-  # The web app (F1+) owns "/"; this service only receives /api/*.
+  # The web app (web.yml) owns "/"; this service only receives /api/*.
   path_prefix: /api
   strip_path_prefix: false
   # Cloudflare (Full strict) → kamal-proxy with a Cloudflare Origin CA certificate.
   ssl:
     certificate_pem: CLOUDFLARE_ORIGIN_CERT
     private_key_pem: CLOUDFLARE_ORIGIN_KEY
+  # With ssl set, kamal-proxy drops X-Forwarded-For unless told otherwise;
+  # without it every request would share the proxy's IP (login lockout, audit).
+  forward_headers: true
   healthcheck:
     path: /api/v1/ready
     interval: 3
     timeout: 3
-  response_timeout: 30
+  # Long-lived streams: realtime events (SSE, heartbeat every few seconds) and
+  # AI assistant answers. Responses are passed through as they are written.
+  response_timeout: 3600
+  buffering:
+    requests: true
+    responses: false
+    # JSON bodies only (the API itself caps them at 1 MB); files go to S3.
+    max_request_body: 10_000_000
 
 env:
   clear:
@@ -47,17 +57,22 @@ env:
     PORT: 4000
     DATABASE_POOL_MAX: 10
     VALKEY_URL: redis://clinic-api-valkey:6379
+    # Client IP = the address Cloudflare saw (Cloudflare + kamal-proxy append theirs).
+    TRUST_PROXY_HOPS: 2
     # Patient files (K-035); credentials come from the instance role.
     S3_BUCKET: <%= ENV.fetch("FILES_BUCKET") %>
     AWS_REGION: eu-central-1
     # Transactional e-mail through SES (K-040), e.g. "Klinik CRM <no-reply@example.com>".
     MAIL_FROM: <%= ENV.fetch("MAIL_FROM") %>
+    # AI assistant model (K-029); the key is a secret below ("disabled" = off).
+    ASSISTANT_MODEL: <%= ENV.fetch("ASSISTANT_MODEL", "gpt-5.4-mini") %>
   secret:
     - DATABASE_URL
     - JWT_SECRET
     - DATA_ENCRYPTION_KEY
     - LOOKUP_HMAC_KEY
     - SENTRY_DSN
+    - OPENAI_API_KEY
 
 accessories:
   valkey:
