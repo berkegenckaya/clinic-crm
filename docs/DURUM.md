@@ -8,7 +8,7 @@ _Son güncelleme: 2026-10-20_
 
 Açık: (1) asistan — kullanıcı ayrı OpenAI projesi (5 $ bütçe) anahtarını sunucuda `infra/.env.demo`'ya ekleyecek, sonra `git pull && demo-server.sh up --no-build` (model gpt-5.4-nano, aylık 3M token). (2) Kasa ve stok malzeme listesi zaten sayfalı; kullanıcı "hariç" seçmişti, sayfalamayı kaldırma kararı bekliyor. (3) Sonraki büyük iş: F3 kuyruk/worker; AWS ilk pilot klinikle.
 
-**Sentry demoya bağlanıyor (2026-10-20):** `infra/.env.demo` → `SENTRY_DSN` + `WEB_SENTRY_DSN` (EU, iki proje), ortam etiketi `demo`, test: `demo-server.sh sentry-test` (KURULUM → Demo sunucusu). API'de `traceLifecycle: "static"`: Sentry v11 span'leri varsayılan olarak akıtıyor ve `beforeSendTransaction` (scrubEvent) atlanıyordu.
+**Sentry demoda çalışıyor (2026-10-20, iki proje `clinic-api` + `clinic-web`, EU; tarayıcı olayı doğrulandı: URL `:id`'li ve query'siz, hata mesajı ve kullanıcı yok):** `infra/.env.demo` → `SENTRY_DSN` + `WEB_SENTRY_DSN` (EU, iki proje), ortam etiketi `demo`, test: `demo-server.sh sentry-test` (KURULUM → Demo sunucusu). API'de `traceLifecycle: "static"`: Sentry v11 span'leri varsayılan olarak akıtıyor ve `beforeSendTransaction` (scrubEvent) atlanıyordu.
 
 Son commit'ler: `fb4823c` (K-042 + 2FA yönlendirme düzeltmesi + numaralı sayfalama + `demo-data.sql`), `2c3249e`, `03b9a7d` (K-043), `1e1d0e3` (demo AI).
 
