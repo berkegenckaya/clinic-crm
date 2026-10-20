@@ -32,5 +32,7 @@ if (res.status === 201) {
 }
 console.log(`\n  E-posta: ${account.email}\n  Şifre:   ${account.password}\n`)
 console.log(
-  "İlk girişte iki adımlı doğrulama kurulumu istenir: QR kodu kendi doğrulayıcı uygulamanızla okutun.",
+  process.env.DEMO_MODE === "true"
+    ? "Demo sunucusu: iki adımlı doğrulama istenmez."
+    : "İlk girişte iki adımlı doğrulama kurulumu istenir: QR kodu kendi doğrulayıcı uygulamanızla okutun.",
 )

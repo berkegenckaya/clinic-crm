@@ -17,21 +17,44 @@ pnpm --filter @clinic/api dev                 # http://localhost:4000/api/docs
 
 ### Ortam değişkenleri (API)
 
-| Ad                                                     | Açıklama                              |
-| ------------------------------------------------------ | ------------------------------------- |
-| `DATABASE_URL`                                         | `clinic_app` bağlantısı (RLS'e tabi)  |
-| `VALKEY_URL`                                           | Valkey                                |
-| `JWT_SECRET`, `DATA_ENCRYPTION_KEY`, `LOOKUP_HMAC_KEY` | 32 bayt base64                        |
-| `APP_ORIGIN`                                           | E-posta linkleri                      |
-| `COOKIE_SECURE`                                        | Lokal http için `false`               |
-| `SWAGGER_ENABLED`                                      | Varsayılan: production dışı açık      |
-| `SENTRY_DSN`                                           | Opsiyonel, `https://` ile başlamalı   |
-| `OPENAI_API_KEY`, `ASSISTANT_MODEL`                    | AI asistan; `disabled` = kapalı       |
-| `TRUST_PROXY_HOPS`                                     | AWS'de `2` (Cloudflare + kamal-proxy) |
+| Ad                                                     | Açıklama                                                                                         |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
+| `DATABASE_URL`                                         | `clinic_app` bağlantısı (RLS'e tabi)                                                             |
+| `VALKEY_URL`                                           | Valkey                                                                                           |
+| `JWT_SECRET`, `DATA_ENCRYPTION_KEY`, `LOOKUP_HMAC_KEY` | 32 bayt base64                                                                                   |
+| `APP_ORIGIN`                                           | E-posta linkleri                                                                                 |
+| `COOKIE_SECURE`                                        | Lokal http için `false`                                                                          |
+| `SWAGGER_ENABLED`                                      | Varsayılan: production dışı açık                                                                 |
+| `SENTRY_DSN`                                           | Opsiyonel, `https://` ile başlamalı                                                              |
+| `OPENAI_API_KEY`, `ASSISTANT_MODEL`                    | AI asistan; `disabled` = kapalı                                                                  |
+| `TRUST_PROXY_HOPS`                                     | AWS'de `2` (Cloudflare + kamal-proxy)                                                            |
+| `DEMO_MODE`                                            | Yalnız demo sunucusu: klinik kullanıcısına 2FA zorunlu değil (staging/production'da API açılmaz) |
 
 ### Canlı provası (staging yerine, K-042)
 
 `pnpm prod:local` iki gerçek imajı (API + web) build eder ve kamal-proxy arkasında AWS'deki yönlendirmeyle çalıştırır: http://app.localhost:8090 ve http://admin.localhost:8090. Migration da imajın içinden koşar. S3/SES yerine lokal depo ve log kullanılır. Riskli değişiklik ya da migration öncesi bununla denenir. `pnpm prod:local down` durdurur, `pnpm prod:local logs` logları gösterir. Anahtarlar `infra/.env.prod-local`'da tutulur (git'e girmez).
+
+### Demo sunucusu (Oracle Always Free, K-043)
+
+Potansiyel müşterilere gösterilen herkese açık demo. **Yalnız sahte veri.** `prod:local` ile aynı imajlar + `DEMO_MODE` (2FA'sız giriş) + Cloudflare Tunnel (sunucuda port açılmaz, alan adı olmadan https).
+
+1. **VM:** Oracle Cloud hesabı (ana bölge Frankfurt; ücretsiz ARM kotası yalnız ana bölgede). Compute → Instance: _VM.Standard.A1.Flex_, 2–4 OCPU / 12–24 GB, Ubuntu 24.04, SSH anahtarı indirilir. "Out of capacity" çıkarsa birkaç saat sonra ya da daha küçük boyutla tekrar. Ağda yalnız SSH (22) açık kalır; başka port açılmaz.
+2. **Docker + repo** (sunucuda, `ssh ubuntu@<ip>`):
+   ```
+   curl -fsSL https://get.docker.com | sudo sh && sudo usermod -aG docker ubuntu && exit   # yeniden bağlan
+   ssh-keygen -t ed25519 -N "" -f ~/.ssh/id_ed25519 && cat ~/.ssh/id_ed25519.pub
+   ```
+   Çıkan anahtar GitHub → repo → Settings → Deploy keys'e **salt okunur** eklenir, sonra:
+   ```
+   git clone git@github.com:berkegenckaya/clinic-crm.git && cd clinic-crm
+   infra/scripts/demo-server.sh up
+   ```
+   İlk kurulum imajları ARM üzerinde derler (~10 dk). Sonunda adres ve giriş bilgisi yazar: `demo@klinik.test` / `DemoKlinik2026!` (ekip hesapları aynı şifreyle).
+3. **Güncelleme:** `git pull && infra/scripts/demo-server.sh up`. Veriyi baştan yüklemek: `infra/scripts/demo-server.sh reset` (Super Admin hesapları kalır). Adres: `… url`, loglar: `… logs`, durdurmak: `… down`.
+
+Hızlı tünel adresi (`*.trycloudflare.com`) tünel her yeniden başladığında değişir. Sabit adres için alan adı Cloudflare'e alınınca Zero Trust → Networks → Tunnels'da tünel açılır; public hostname (ör. `demo.<alan>`) servisi `http://proxy:80`, _HTTP Host Header_ `app.localhost`. Token `infra/.env.demo`'da `CLOUDFLARE_TUNNEL_TOKEN`'a, adres `DEMO_ORIGIN`'e yazılır ve `up` yeniden çalıştırılır.
+
+Yerelde deneme (bilgisayarı dışarı açmadan): `DEMO_NO_TUNNEL=1 DEMO_PROXY_PORT=8091 infra/scripts/demo-server.sh up`.
 
 ## AWS + GitHub ilk kurulum (bir kez)
 

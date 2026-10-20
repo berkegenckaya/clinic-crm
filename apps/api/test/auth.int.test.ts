@@ -1,5 +1,6 @@
 import type { NestFastifyApplication } from "@nestjs/platform-fastify"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { loadEnv } from "../src/config/env.js"
 import {
   Client,
   lastMailToken,
@@ -13,6 +14,42 @@ import {
 let app: NestFastifyApplication
 beforeAll(async () => (app = await startApp()))
 afterAll(() => app?.close())
+
+describe("demo server (K-043)", () => {
+  it("lets clinic users in without 2FA when DEMO_MODE is on", async () => {
+    const demo = await startApp({ DEMO_MODE: "true" })
+    try {
+      const c = new Client(demo)
+      await c.post("/auth/signup", {
+        clinicName: "Demo Diş",
+        fullName: "Dr. Demo",
+        email: uniqueEmail("demo"),
+        password: PASSWORD,
+      })
+      expect((await c.get("/auth/me")).body.mfaRequired).toBe(false)
+      expect((await c.get("/patients")).status).toBe(200)
+    } finally {
+      await demo.close()
+    }
+  })
+
+  it("refuses DEMO_MODE in staging and production", () => {
+    for (const NODE_ENV of ["staging", "production"])
+      expect(() =>
+        loadEnv({
+          NODE_ENV,
+          DEMO_MODE: "true",
+          DATABASE_URL: "postgres://x@localhost/x",
+          VALKEY_URL: "redis://localhost",
+          JWT_SECRET: Buffer.alloc(32).toString("base64"),
+          DATA_ENCRYPTION_KEY: Buffer.alloc(32).toString("base64"),
+          LOOKUP_HMAC_KEY: Buffer.alloc(32).toString("base64"),
+          S3_BUCKET: "b",
+          MAIL_FROM: "a@b.c",
+        }),
+      ).toThrow("DEMO_MODE")
+  })
+})
 
 describe("signup and owner 2FA", () => {
   it("creates clinic, main branch and owner, but blocks data until 2FA is enrolled", async () => {

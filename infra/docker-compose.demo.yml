@@ -1,0 +1,49 @@
+# Public demo server (K-043): the prod-local stack (docker-compose.prod.yml)
+# plus demo settings and a Cloudflare Tunnel, so no port is opened on the
+# server. FAKE DATA ONLY. Run with infra/scripts/demo-server.sh.
+name: clinic-crm-demo
+
+services:
+  api:
+    environment:
+      # Visitors log in with the shared demo password, without enrolling 2FA.
+      DEMO_MODE: "true"
+      APP_ORIGIN: ${DEMO_ORIGIN:-http://app.localhost:8090}
+      # The tunnel serves https.
+      COOKIE_SECURE: "true"
+      # Cloudflare edge + cloudflared → kamal-proxy, as in AWS.
+      TRUST_PROXY_HOPS: "2"
+
+  proxy:
+    # Reachable only through the tunnel (and from the server itself).
+    ports: !override
+      - "127.0.0.1:${DEMO_PROXY_PORT:-8090}:80"
+
+  # Quick tunnel: a random *.trycloudflare.com address that changes on every
+  # restart (`demo-server.sh url` prints it). No Cloudflare account needed.
+  tunnel-quick:
+    image: cloudflare/cloudflared:2025.10.0
+    profiles: [quick]
+    restart: unless-stopped
+    command:
+      [
+        "tunnel",
+        "--no-autoupdate",
+        "--url",
+        "http://proxy:80",
+        "--http-host-header",
+        "app.localhost",
+      ]
+    depends_on: [proxy]
+
+  # Named tunnel: a fixed address on your domain. In Cloudflare Zero Trust set
+  # the public hostname's service to http://proxy:80 and its HTTP Host header
+  # to app.localhost, then put the token in infra/.env.demo.
+  tunnel:
+    image: cloudflare/cloudflared:2025.10.0
+    profiles: [named]
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    depends_on: [proxy]

@@ -24,6 +24,7 @@ Durum: ✅ bitti · 🔄 sürüyor · ⏳ sırada · 💤 sonra. Tam faz planı:
 
 ## Teknik borç / iyileştirme
 
+- ✅ Demo sunucusu (K-043): `infra/scripts/demo-server.sh` (Oracle Always Free + Cloudflare Tunnel), `DEMO_MODE` 2FA'sız giriş
 - ✅ Numaralı sayfalama: ortak `ListPager` (1 2 3 … 11), Hastalar sunucu tarafı (`?page=` + `total`, adreste `?sayfa=`), Tedaviler 25 hasta/sayfa; `pnpm local:demo-data` demo klinik verisi
 - ✅ Amazon SES ile e-posta gönderimi (K-040); kalan: sandbox çıkışı, bounce/complaint configuration set
 - 💤 `ensure_audit_partitions()` aylık çağrısı (worker, F3). Şu an 2027-01 sonrasına DEFAULT partition yazılır, veri kaybı yok.

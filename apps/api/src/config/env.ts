@@ -1,3 +1,4 @@
+import { MFA_REQUIRED_ROLES, type ClinicRole } from "@clinic/contracts"
 import { z } from "zod"
 
 const key32 = z
@@ -68,6 +69,15 @@ const envSchema = z.object({
     .transform((v) => v || undefined),
   /** Netgsm REST API (K-041); tests point it at a local fake. */
   NETGSM_API_URL: z.url().default("https://api.netgsm.com.tr"),
+  /**
+   * Public demo server only (K-043): clinic users are not made to enrol 2FA,
+   * so visitors can log in with the shared demo password. Super Admin still
+   * needs 2FA. Refused in staging and production.
+   */
+  DEMO_MODE: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((v) => v === "true"),
   /** Local file store for development and tests (relative to the working directory). */
   STORAGE_DIR: z.string().min(1).default(".storage"),
 })
@@ -90,7 +100,13 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   // Invitations and password resets must reach people outside development.
   if (["staging", "production"].includes(parsed.data.NODE_ENV) && !parsed.data.MAIL_FROM)
     throw new Error("Invalid environment: MAIL_FROM")
+  if (["staging", "production"].includes(parsed.data.NODE_ENV) && parsed.data.DEMO_MODE)
+    throw new Error("Invalid environment: DEMO_MODE")
   return parsed.data
 }
+
+/** Whether a clinic role must have passed 2FA (K-007; not on the demo server, K-043). */
+export const mfaRequiredFor = (env: Env, role: ClinicRole | null | undefined) =>
+  !env.DEMO_MODE && !!role && MFA_REQUIRED_ROLES.has(role)
 
 export const ENV = Symbol("ENV")

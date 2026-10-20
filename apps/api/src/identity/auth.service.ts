@@ -3,7 +3,6 @@ import { and, eq, gt, isNull } from "drizzle-orm"
 import {
   FEATURE_PERMISSIONS,
   hasPermission,
-  MFA_REQUIRED_ROLES,
   PERMISSIONS,
   type ClinicRole,
   type LoginInput,
@@ -13,7 +12,7 @@ import { branches, clinics, emailTokens, memberships, users } from "@clinic/db"
 import { anonymous, userContext, type ClinicActor } from "../common/actor.js"
 import { randomToken, sha256 } from "../common/crypto.js"
 import { badRequest, conflict, forbidden, unauthorized } from "../common/errors.js"
-import { ENV, type Env } from "../config/env.js"
+import { ENV, mfaRequiredFor, type Env } from "../config/env.js"
 import { AuditService } from "../audit/audit.service.js"
 import { CatalogService } from "../clinical/catalog.service.js"
 import { DbService, newId, setClinicContext } from "../db/db.service.js"
@@ -195,7 +194,7 @@ export class AuthService {
           : [],
         disabledFeatures: account?.disabledFeatures ?? [],
         mfaVerified: actor.mfa,
-        mfaRequired: !!role && MFA_REQUIRED_ROLES.has(role) && !actor.mfa,
+        mfaRequired: mfaRequiredFor(this.env, role) && !actor.mfa,
       }
     })
   }

@@ -1,7 +1,7 @@
-import { Injectable, type CanActivate, type ExecutionContext } from "@nestjs/common"
+import { Inject, Injectable, type CanActivate, type ExecutionContext } from "@nestjs/common"
 import { Reflector } from "@nestjs/core"
 import type { FastifyRequest } from "fastify"
-import { hasPermission, MFA_REQUIRED_ROLES, type Permission } from "@clinic/contracts"
+import { hasPermission, type Permission } from "@clinic/contracts"
 import { anonymous, type Actor, type ClinicActor } from "../common/actor.js"
 import {
   ALLOW_WITHOUT_MFA,
@@ -11,6 +11,7 @@ import {
   PUBLIC,
 } from "../common/decorators.js"
 import { forbidden, unauthorized } from "../common/errors.js"
+import { ENV, mfaRequiredFor, type Env } from "../config/env.js"
 import { ClinicAccountService } from "../platform/clinic-account.service.js"
 import { MembershipService } from "./membership.service.js"
 import { SessionsService } from "./sessions.service.js"
@@ -28,6 +29,7 @@ export type AppRequest = FastifyRequest & { actor?: Actor }
 @Injectable()
 export class AuthGuard implements CanActivate {
   constructor(
+    @Inject(ENV) private readonly env: Env,
     private readonly reflector: Reflector,
     private readonly tokens: TokensService,
     private readonly sessions: SessionsService,
@@ -99,7 +101,7 @@ export class AuthGuard implements CanActivate {
     }
     req.actor = actor
 
-    if (actor.role && MFA_REQUIRED_ROLES.has(actor.role) && !actor.mfa && !allowWithoutMfa) {
+    if (mfaRequiredFor(this.env, actor.role) && !actor.mfa && !allowWithoutMfa) {
       throw forbidden("MFA_REQUIRED")
     }
 

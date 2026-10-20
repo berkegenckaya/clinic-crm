@@ -337,3 +337,11 @@ Kullanıcı kararı (2026-10-19): müşteri yokken AWS açılmaz (boşta ≈ $75
 - **Staging yerine güvenceler:** her production migration'ından önce RDS manuel snapshot (`infra/scripts/predeploy-snapshot.sh`, son 10 tutulur; deploy rolüne yalnız `clinic-crm-production-predeploy-*` için izin) ve `pnpm prod:local` (iki gerçek imaj + kamal-proxy aynı yönlendirmeyle, `infra/docker-compose.prod.yml`; S3/SES yerine lokal depo ve log).
 - **AI anahtarı:** Terraform `openai_api_key` → SSM `OPENAI_API_KEY` (boşsa `"disabled"`, env.ts anahtarsız sayar); model GitHub değişkeni `ASSISTANT_MODEL` (yoksa kod varsayılanı).
 - **Web Sentry:** `@sentry/nextjs`; DSN yoksa kapalı. Tarayıcı DSN'i build'de gömülür (`WEB_SENTRY_DSN` → `NEXT_PUBLIC_SENTRY_DSN`), kaynak haritaları yalnız `SENTRY_AUTH_TOKEN` varsa yüklenir ve sunulmaz. KVKK: `dataCollection` kapalı, olaylarda URL yalnız yol (id'ler `:id`, query yok), hata mesajı yalnız API kodu ise kalır, breadcrumb'lardan yalnız gezinme/istek yolu (tıklama metni ve konsol yok), replay ve tracing yok (`apps/web/lib/sentry-scrub.ts`).
+
+## K-043 Demo sunucusu: Oracle Always Free + Cloudflare Tunnel, 2FA'sız demo modu
+
+Kullanıcı kararı (2026-10-20): potansiyel müşterilere demo için ücretsiz bir sunucu. Vercel Hobby ticari kullanıma kapalı ve mimariye (NestJS + SSE + Valkey + Postgres 18) uymuyor; bunun yerine `prod:local` yığını tek bir Oracle Always Free ARM VM'de (`infra/docker-compose.demo.yml`, `infra/scripts/demo-server.sh`).
+
+- **Erişim:** Cloudflare Tunnel (kullanıcı onayladı). Sunucuda port açılmaz, IP görünmez, alan adı olmadan https; trafik AWS'deki gibi Cloudflare üzerinden gelir (`TRUST_PROXY_HOPS=2`). Alan adı yokken hızlı tünel (adres yeniden başlatmada değişir), sonra sabit adlı tünel.
+- **`DEMO_MODE=true`:** klinik rollerine 2FA kurulumu zorunlu değil (`mfaRequiredFor`), ziyaretçi paylaşılan demo şifresiyle girer. Super Admin'de 2FA zorunlu kalır; 2FA'yı kendisi açan kullanıcıdan kod istenir. `NODE_ENV` staging/production iken API bu ayarla başlamaz.
+- **Veri:** yalnız sahte (`demo-data.sql`); `reset` tüm klinik verisini silip yeniden yükler. Gerçek hasta verisi bu sunucuya girmez (KVKK: yurt dışı/AB sunucusu, yedek yok).
