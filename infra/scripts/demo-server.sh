@@ -25,7 +25,10 @@ if [ ! -f "$env_file" ]; then
     echo "CLOUDFLARE_TUNNEL_TOKEN="
     echo "# e.g. https://demo.example.com (only used in e-mail links, which are logged)"
     echo "DEMO_ORIGIN="
-    echo "# Optional: OPENAI_API_KEY=... ASSISTANT_MODEL=gpt-5.4-nano"
+    echo "# AI assistant: a key from a separate OpenAI project with a monthly budget; empty = off"
+    echo "OPENAI_API_KEY="
+    echo "# Billable tokens per month for the demo clinic (default 3000000)"
+    echo "ASSISTANT_MONTHLY_TOKENS="
   } > "$env_file"
   chmod 600 "$env_file"
 fi

@@ -54,6 +54,8 @@ Potansiyel müşterilere gösterilen herkese açık demo. **Yalnız sahte veri.*
 
 Hızlı tünel adresi (`*.trycloudflare.com`) tünel her yeniden başladığında değişir. Sabit adres için alan adı Cloudflare'e alınınca Zero Trust → Networks → Tunnels'da tünel açılır; public hostname (ör. `demo.<alan>`) servisi `http://proxy:80`, _HTTP Host Header_ `app.localhost`. Token `infra/.env.demo`'da `CLOUDFLARE_TUNNEL_TOKEN`'a, adres `DEMO_ORIGIN`'e yazılır ve `up` yeniden çalıştırılır.
 
+**AI asistan:** OpenAI'da demo için ayrı bir proje açılır, proje bütçesi (ör. aylık 5 $) konur ve o projenin anahtarı `infra/.env.demo`'da `OPENAI_API_KEY=`'e yazılır; ardından `git pull && infra/scripts/demo-server.sh up --no-build` (değişiklik yalnız ayarsa) ya da `up`. Model gpt-5.4-nano, demo kliniğine aylık 3 milyon faturalanan token sınırı (`ASSISTANT_MONTHLY_TOKENS`); sınır dolunca asistan o ay kapanır. Super Admin'den aylık ek kota verilebilir.
+
 Yerelde deneme (bilgisayarı dışarı açmadan): `DEMO_NO_TUNNEL=1 DEMO_PROXY_PORT=8091 infra/scripts/demo-server.sh up`.
 
 ## AWS + GitHub ilk kurulum (bir kez)

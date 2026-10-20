@@ -13,6 +13,11 @@ services:
       COOKIE_SECURE: "true"
       # Cloudflare edge + cloudflared → kamal-proxy, as in AWS.
       TRUST_PROXY_HOPS: "2"
+      # AI assistant on the cheapest model that passed the benchmark (K-029), with
+      # a small monthly cap for the single demo clinic (cached input counts 1/10).
+      ASSISTANT_MODEL: ${ASSISTANT_MODEL:-gpt-5.4-nano}
+      ASSISTANT_LIGHT_MODEL: gpt-5.4-nano
+      ASSISTANT_MONTHLY_TOKENS: ${ASSISTANT_MONTHLY_TOKENS:-3000000}
 
   proxy:
     # Reachable only through the tunnel (and from the server itself).
