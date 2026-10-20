@@ -18,6 +18,15 @@ services:
       ASSISTANT_MODEL: ${ASSISTANT_MODEL:-gpt-5.4-nano}
       ASSISTANT_LIGHT_MODEL: gpt-5.4-nano
       ASSISTANT_MONTHLY_TOKENS: ${ASSISTANT_MONTHLY_TOKENS:-3000000}
+      # Error tracking (optional; empty = off). Events are tagged "demo".
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: demo
+
+  web:
+    environment:
+      # Next.js server errors; the browser DSN is baked in by demo-server.sh.
+      SENTRY_DSN: ${WEB_SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: demo
 
   proxy:
     # Reachable only through the tunnel (and from the server itself).

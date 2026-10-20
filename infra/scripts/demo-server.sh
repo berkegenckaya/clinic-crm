@@ -6,6 +6,7 @@
 #   up     build images, migrate, start, create the demo account + demo data
 #   url    print the public address (quick tunnel)
 #   reset  wipe every record and load fresh demo data (keys are kept)
+#   sentry-test  send a test error from the API to Sentry
 # Local rehearsal without exposing this machine: DEMO_NO_TUNNEL=1 DEMO_PROXY_PORT=8091
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -29,6 +30,9 @@ if [ ! -f "$env_file" ]; then
     echo "OPENAI_API_KEY="
     echo "# Billable tokens per month for the demo clinic (default 3000000)"
     echo "ASSISTANT_MONTHLY_TOKENS="
+    echo "# Sentry (EU) DSNs for the API and web projects; empty = off. WEB_SENTRY_DSN needs a rebuild (up)"
+    echo "SENTRY_DSN="
+    echo "WEB_SENTRY_DSN="
   } > "$env_file"
   chmod 600 "$env_file"
 fi
@@ -82,13 +86,23 @@ case "$cmd" in
     "${compose[@]}" exec -T valkey valkey-cli flushall >/dev/null
     seed
     exit ;;
+  sentry-test)
+    # Same SDK setup as the running API (instrument.ts), so scrubbing applies too.
+    "${compose[@]}" exec -T api node --import ./dist/instrument.js --input-type=module -e '
+      import * as Sentry from "@sentry/nestjs"
+      if (!Sentry.getClient()) { console.error("SENTRY_DSN yok (infra/.env.demo), Sentry kapalı."); process.exit(1) }
+      const id = Sentry.captureException(new Error("Sentry demo test (API)"))
+      await Sentry.flush(10000)
+      console.log("Gönderildi: " + id)'
+    exit ;;
   up) ;;
-  *) echo "usage: $0 [up|down|logs|url|reset] [--no-build]" >&2; exit 2 ;;
+  *) echo "usage: $0 [up|down|logs|url|reset|sentry-test] [--no-build]" >&2; exit 2 ;;
 esac
 
 if [ "${2:-}" != "--no-build" ]; then
   docker build -f apps/api/Dockerfile -t clinic-api:local .
-  docker build -f apps/web/Dockerfile -t clinic-web:local .
+  docker build -f apps/web/Dockerfile -t clinic-web:local \
+    --build-arg NEXT_PUBLIC_SENTRY_DSN="${WEB_SENTRY_DSN:-}" --build-arg NEXT_PUBLIC_SENTRY_ENVIRONMENT=demo .
 fi
 
 "${compose[@]}" up -d --wait postgres valkey

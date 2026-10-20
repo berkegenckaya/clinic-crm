@@ -15,6 +15,7 @@ COPY apps/web apps/web
 # Browser error reporting is baked in at build time (a DSN is public). The
 # auth token only uploads source maps to Sentry and never enters the image.
 ARG NEXT_PUBLIC_SENTRY_DSN=""
+ARG NEXT_PUBLIC_SENTRY_ENVIRONMENT=""
 ARG SENTRY_ORG=""
 ARG SENTRY_PROJECT=""
 ENV NEXT_TELEMETRY_DISABLED=1

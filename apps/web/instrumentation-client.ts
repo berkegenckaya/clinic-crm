@@ -7,7 +7,7 @@ const dsn = process.env.NEXT_PUBLIC_SENTRY_DSN
 if (dsn?.startsWith("https://")) {
   Sentry.init({
     dsn,
-    environment: process.env.NEXT_PUBLIC_SENTRY_ENVIRONMENT ?? "production",
+    environment: process.env.NEXT_PUBLIC_SENTRY_ENVIRONMENT || "production",
     // KVKK: no IP, cookies or user; no session replay; errors only.
     dataCollection: DATA_COLLECTION,
     tracesSampleRate: 0,

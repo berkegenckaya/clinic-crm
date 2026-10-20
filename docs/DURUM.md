@@ -1,8 +1,16 @@
 # Durum
 
-_Son güncelleme: 2026-10-19_
+_Son güncelleme: 2026-10-20_
 
 ## Nerede kaldık
+
+**2026-10-20 — herkese açık demo sunucusu çalışıyor (K-043).** Oracle Always Free ARM VM (4 OCPU / 24 GB, Ubuntu 24.04), `infra/scripts/demo-server.sh`, Cloudflare hızlı tüneli (`*.trycloudflare.com`, adres yeniden başlatmada değişir; `demo-server.sh url`). `DEMO_MODE`: klinik kullanıcısına 2FA yok. Giriş `demo@klinik.test` / `DemoKlinik2026!`, 260 hastalık sahte veri. Sabit adres için alan adı şimdilik alınmayacak (kullanıcı kararı); alınınca KURULUM → "Demo sunucusu".
+
+Açık: (1) asistan — kullanıcı ayrı OpenAI projesi (5 $ bütçe) anahtarını sunucuda `infra/.env.demo`'ya ekleyecek, sonra `git pull && demo-server.sh up --no-build` (model gpt-5.4-nano, aylık 3M token). (2) Kasa ve stok malzeme listesi zaten sayfalı; kullanıcı "hariç" seçmişti, sayfalamayı kaldırma kararı bekliyor. (3) Sonraki büyük iş: F3 kuyruk/worker; AWS ilk pilot klinikle.
+
+**Sentry demoya bağlanıyor (2026-10-20):** `infra/.env.demo` → `SENTRY_DSN` + `WEB_SENTRY_DSN` (EU, iki proje), ortam etiketi `demo`, test: `demo-server.sh sentry-test` (KURULUM → Demo sunucusu). API'de `traceLifecycle: "static"`: Sentry v11 span'leri varsayılan olarak akıtıyor ve `beforeSendTransaction` (scrubEvent) atlanıyordu.
+
+Son commit'ler: `fb4823c` (K-042 + 2FA yönlendirme düzeltmesi + numaralı sayfalama + `demo-data.sql`), `2c3249e`, `03b9a7d` (K-043), `1e1d0e3` (demo AI).
 
 **F0 (Temel + DevOps) kod tarafı tamam; AWS'ye henüz hiçbir şey kurulmadı — bilinçli olarak, ilk pilot klinik gelene kadar (K-042).** Kod GitHub'da: private repo `berkegenckaya/clinic-crm` (`main`), CI yeşil. Deploy, repo değişkeni `DEPLOY_ENABLED=true` olana kadar atlanır.
 

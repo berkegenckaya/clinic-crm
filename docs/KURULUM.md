@@ -56,6 +56,8 @@ Hızlı tünel adresi (`*.trycloudflare.com`) tünel her yeniden başladığınd
 
 **AI asistan:** OpenAI'da demo için ayrı bir proje açılır, proje bütçesi (ör. aylık 5 $) konur ve o projenin anahtarı `infra/.env.demo`'da `OPENAI_API_KEY=`'e yazılır; ardından `git pull && infra/scripts/demo-server.sh up --no-build` (değişiklik yalnız ayarsa) ya da `up`. Model gpt-5.4-nano, demo kliniğine aylık 3 milyon faturalanan token sınırı (`ASSISTANT_MONTHLY_TOKENS`); sınır dolunca asistan o ay kapanır. Super Admin'den aylık ek kota verilebilir.
 
+**Sentry (hata izleme):** sentry.io'da **EU** veri bölgesiyle ücretsiz hesap, iki proje: `clinic-api` (Node.js / NestJS) ve `clinic-web` (Next.js). DSN'ler `infra/.env.demo`'da `SENTRY_DSN=` (API) ve `WEB_SENTRY_DSN=` (web) satırlarına yazılır (dosya eskiyse satırları ekleyin). Tarayıcı DSN'i imaja gömüldüğü için `git pull && infra/scripts/demo-server.sh up` (build'li) çalıştırılır. Olaylar `demo` ortamı etiketiyle gelir, kişisel veri temizlenir. Deneme: `infra/scripts/demo-server.sh sentry-test` API'den bir test hatası gönderir.
+
 Yerelde deneme (bilgisayarı dışarı açmadan): `DEMO_NO_TUNNEL=1 DEMO_PROXY_PORT=8091 infra/scripts/demo-server.sh up`.
 
 ## AWS + GitHub ilk kurulum (bir kez)
