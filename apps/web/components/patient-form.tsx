@@ -71,10 +71,12 @@ export function PatientForm({
     defaultValues: defaultValues ?? { kvkkConsent: false, marketingConsent: false },
   })
   const { register, control, formState } = form
-  const { errors, isSubmitting } = formState
+  // Reading dirtyFields during render subscribes to it; react-hook-form does not
+  // track it otherwise and the edit would send nothing.
+  const { errors, isSubmitting, dirtyFields } = formState
 
   const submit = form.handleSubmit((values) =>
-    onSubmit(values, Object.keys(formState.dirtyFields) as (keyof In)[]),
+    onSubmit(values, Object.keys(dirtyFields) as (keyof In)[]),
   )
 
   return (
