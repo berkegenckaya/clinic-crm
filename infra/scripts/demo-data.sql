@@ -160,13 +160,13 @@ begin
     -- Anamnesis
     if random() < 0.7 then
       insert into patient_anamnesis (clinic_id, patient_id, data, recorded_by, created_at)
-      values (c, pid, jsonb_build_object(
+      values (c, pid, jsonb_strip_nulls(jsonb_build_object(
         'conditions', case when random() < 0.35 then jsonb_build_array(conds[1 + floor(random() * 7)::int]) else '[]'::jsonb end,
         'allergies', case when random() < 0.15 then jsonb_build_array(alls[1 + floor(random() * 4)::int]) else '[]'::jsonb end,
         'medications', case when random() < 0.2 then (array['Beloc 50 mg','Glifor 1000 mg','Euthyrox 50 mcg','Coraspin 100 mg'])[1 + floor(random() * 4)::int] end,
         'anticoagulant', random() < 0.05, 'bisphosphonate', false,
         'pregnant', p_gender = 'female' and random() < 0.04, 'breastfeeding', false,
-        'smoker', random() < 0.3, 'alcohol', random() < 0.15), owner_u, p_created + interval '10 minutes');
+        'smoker', random() < 0.3, 'alcohol', random() < 0.15)), owner_u, p_created + interval '10 minutes');
     end if;
 
     -- Odontogram findings

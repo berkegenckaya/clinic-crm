@@ -34,7 +34,9 @@ export const ANAMNESIS_ALLERGIES = [
 ] as const
 export type AnamnesisAllergy = (typeof ANAMNESIS_ALLERGIES)[number]
 
-const text = (max: number) => z.string().trim().max(max).optional()
+// Older rows (demo data) may hold null for an empty field; treat it as empty.
+const text = (max: number) =>
+  z.preprocess((v) => (v === null ? undefined : v), z.string().trim().max(max).optional())
 const unique = <T extends string>(values: readonly [T, ...T[]]) =>
   z
     .array(z.enum(values))
