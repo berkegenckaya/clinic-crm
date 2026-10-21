@@ -11,6 +11,7 @@ import {
 import { ApiTags } from "@nestjs/swagger"
 import {
   addPlanItemsSchema,
+  addServiceSchema,
   anamnesisSchema,
   type AnamnesisData,
   catalogItemSchema,
@@ -24,6 +25,7 @@ import {
   updatePlanItemSchema,
   updateTreatmentPlanSchema,
   type AddPlanItemsInput,
+  type AddServiceInput,
   type CatalogItemInput,
   type FindingInput,
   type ListCatalogInput,
@@ -36,7 +38,7 @@ import {
   type UpdateTreatmentPlanInput,
 } from "@clinic/contracts"
 import { CurrentActor, type ClinicScopedActor } from "../common/actor.js"
-import { RequirePermission } from "../common/decorators.js"
+import { ForVertical, RequirePermission } from "../common/decorators.js"
 import { ZodBody, ZodQuery } from "../common/openapi.js"
 import { AnamnesisService } from "./anamnesis.service.js"
 import { CatalogService } from "./catalog.service.js"
@@ -97,6 +99,7 @@ export class ClinicalController {
   constructor(private readonly clinical: ClinicalService) {}
 
   @RequirePermission("clinical.read")
+  @ForVertical("dental")
   @Get("patients/:patientId/findings")
   listFindings(
     @CurrentActor() actor: ClinicScopedActor,
@@ -106,6 +109,7 @@ export class ClinicalController {
   }
 
   @RequirePermission("clinical.write")
+  @ForVertical("dental")
   @Post("patients/:patientId/findings")
   createFinding(
     @CurrentActor() actor: ClinicScopedActor,
@@ -116,6 +120,7 @@ export class ClinicalController {
   }
 
   @RequirePermission("clinical.write")
+  @ForVertical("dental")
   @Patch("findings/:id")
   updateFinding(
     @CurrentActor() actor: ClinicScopedActor,
@@ -127,6 +132,7 @@ export class ClinicalController {
 
   @RequirePermission("clinical.write")
   @HttpCode(204)
+  @ForVertical("dental")
   @Delete("findings/:id")
   removeFinding(@CurrentActor() actor: ClinicScopedActor, @Param("id", uuid) id: string) {
     return this.clinical.removeFinding(actor, id)
@@ -173,6 +179,18 @@ export class ClinicalController {
     @ZodBody(addPlanItemsSchema) body: AddPlanItemsInput,
   ) {
     return this.clinical.addItems(actor, id, body)
+  }
+
+  /** Veterinary "Hizmetler": a service performed now, without an offer (K-045). */
+  @RequirePermission("clinical.write")
+  @ForVertical("vet")
+  @Post("patients/:patientId/services")
+  addService(
+    @CurrentActor() actor: ClinicScopedActor,
+    @Param("patientId", uuid) patientId: string,
+    @ZodBody(addServiceSchema) body: AddServiceInput,
+  ) {
+    return this.clinical.addService(actor, patientId, body)
   }
 
   @RequirePermission("clinical.write")
@@ -224,6 +242,7 @@ export class ClinicalController {
  * patients.write so the front desk (assistant) can enter the form.
  */
 @ApiTags("clinical")
+@ForVertical("dental")
 @Controller("patients/:patientId/anamnesis")
 export class AnamnesisController {
   constructor(private readonly anamnesis: AnamnesisService) {}

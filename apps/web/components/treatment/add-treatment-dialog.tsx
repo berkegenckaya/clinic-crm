@@ -62,14 +62,17 @@ export type AddTreatmentRequest = {
 const NEW_PLAN = "__new"
 const trLower = (s: string) => s.toLocaleLowerCase("tr-TR")
 
-function CatalogPicker({
+export function CatalogPicker({
   catalog,
   value,
   onChange,
+  noun = "Tedavi",
 }: {
   catalog: CatalogItem[]
   value: CatalogItem | null
   onChange: (c: CatalogItem) => void
+  /** "Hizmet" in vet clinics (K-045). */
+  noun?: string
 }) {
   const [open, setOpen] = useState(false)
   const groups = useMemo(() => {
@@ -88,7 +91,7 @@ function CatalogPicker({
           aria-expanded={open}
           className={cn("w-full justify-between font-normal", !value && "text-muted-foreground")}
         >
-          <span className="truncate">{value ? value.name : "Tedavi seçin…"}</span>
+          <span className="truncate">{value ? value.name : `${noun} seçin…`}</span>
           <ChevronsUpDown className="opacity-50" />
         </Button>
       </PopoverTrigger>
@@ -96,9 +99,9 @@ function CatalogPicker({
         <Command
           filter={(itemValue, search) => (trLower(itemValue).includes(trLower(search)) ? 1 : 0)}
         >
-          <CommandInput placeholder="Tedavi ara…" />
+          <CommandInput placeholder={`${noun} ara…`} />
           <CommandList>
-            <CommandEmpty>Tedavi bulunamadı.</CommandEmpty>
+            <CommandEmpty>{noun} bulunamadı.</CommandEmpty>
             {groups.map(([category, items]) => (
               <CommandGroup key={category} heading={category}>
                 {items.map((c) => (

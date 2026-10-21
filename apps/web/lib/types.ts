@@ -1,4 +1,11 @@
-import type { ClinicFeature, ClinicRole, Permission } from "@clinic/contracts"
+import type {
+  ClientKind,
+  ClinicFeature,
+  ClinicRole,
+  ClinicVertical,
+  Permission,
+  Species,
+} from "@clinic/contracts"
 
 // Response shapes of the API. Request shapes come from @clinic/contracts;
 // responses are not in the OpenAPI document yet (docs/BACKLOG.md).
@@ -13,6 +20,8 @@ export type Me = {
   }
   clinics: { clinicId: string; clinicName: string; clinicStatus: string; role: ClinicRole }[]
   currentClinicId: string | null
+  /** Kind of the current clinic (K-044). */
+  vertical: ClinicVertical | null
   role: ClinicRole | null
   permissions: Permission[]
   /** Modules the platform switched off for the current clinic (K-034). */
@@ -32,6 +41,7 @@ export type Clinic = {
     doctorPatientScope?: "all" | "own"
     slotMinutes?: 10 | 15 | 20 | 30
     aiAssistant?: boolean
+    vaccineReminderDays?: number
   }
 }
 
@@ -67,6 +77,9 @@ export type PatientListItem = {
   lastName: string
   phoneE164: string | null
   createdAt: string
+  /** Veterinary clinics (K-045); null for dental patients. */
+  animal?: { species: Species; breed: string | null } | null
+  owner?: OwnerRef | null
 }
 
 export type Patient = PatientListItem & {
@@ -80,8 +93,68 @@ export type Patient = PatientListItem & {
   kvkkConsentAt: string | null
   marketingConsentAt: string | null
   hasNationalId: boolean
+  /** Owner of an animal (veterinary, K-045). */
+  clientId: string | null
   version: number
   updatedAt: string
+}
+
+// --- veterinary (K-045) -----------------------------------------------------
+
+export type OwnerRef = { id: string; kind: ClientKind; firstName: string; lastName: string | null }
+
+export type ClientListItem = OwnerRef & {
+  fileNo: number
+  phoneE164: string | null
+  createdAt: string
+  petCount: number
+  /** Sum of the animals' balances; null when the role does not see money. */
+  balance: number | null
+}
+
+export type Client = OwnerRef & {
+  fileNo: number
+  phoneE164: string | null
+  email: string | null
+  address: string | null
+  notes: string | null
+  kvkkConsentAt: string | null
+  marketingConsentAt: string | null
+  hasNationalId: boolean
+  version: number
+  createdAt: string
+  updatedAt: string
+}
+
+export type ClientAnimal = {
+  id: string
+  fileNo: number
+  name: string
+  gender: "female" | "male" | "other" | null
+  birthDate: string | null
+  species: Species | null
+  breed: string | null
+  neutered: boolean | null
+  deceasedAt: string | null
+  balance: number | null
+}
+
+export type ClientDetail = Client & { animals: ClientAnimal[]; balance: number | null }
+
+export type AnimalProfile = {
+  species: Species
+  breed: string | null
+  color: string | null
+  neutered: boolean
+  microchipNo: string | null
+  alerts: string[]
+  deceasedAt: string | null
+}
+
+/** Both null for a patient registered without them (import, assistant). */
+export type AnimalInfo = {
+  profile: AnimalProfile | null
+  owner: (OwnerRef & { fileNo: number; phoneE164: string | null }) | null
 }
 
 export type Page<T> = { items: T[]; nextCursor: string | null; total?: number }

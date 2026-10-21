@@ -1,5 +1,6 @@
 import { z } from "zod"
 import { CLINIC_ROLES } from "./permissions.js"
+import { clinicVerticalSchema } from "./vertical.js"
 
 const email = z
   .email()
@@ -19,6 +20,8 @@ export const signupSchema = z.object({
   fullName: name,
   email,
   password,
+  /** Set by the web from the brand of the host the visitor signed up on (K-044). */
+  vertical: clinicVerticalSchema.default("dental"),
 })
 export const loginSchema = z.object({ email, password: z.string().min(1).max(200) })
 export const loginTotpSchema = z.object({ mfaToken: z.string().min(1), code: totpCode })
@@ -47,6 +50,8 @@ export const updateClinicSchema = z.object({
       doctorPatientScope: z.enum(["all", "own"]).optional(),
       slotMinutes: z.union([z.literal(10), z.literal(15), z.literal(20), z.literal(30)]).optional(),
       aiAssistant: z.boolean().optional(),
+      /** Veterinary (K-046): days before the due date a vaccine reminder is listed. */
+      vaccineReminderDays: z.number().int().min(1).max(30).optional(),
     })
     .strict()
     .optional(),
@@ -185,6 +190,7 @@ export const PATIENT_EXPORT_KINDS = [
   "patient_file",
   "receipt",
   "account_statement",
+  "vaccine_card",
 ] as const
 /** Permission needed for each patient document (on top of reading the patient). */
 export const PATIENT_EXPORT_PERMISSION = {
@@ -193,6 +199,7 @@ export const PATIENT_EXPORT_PERMISSION = {
   patient_file: "clinical.read",
   receipt: "finance.collect",
   account_statement: "finance.collect",
+  vaccine_card: "clinical.read",
 } as const satisfies Record<
   (typeof PATIENT_EXPORT_KINDS)[number],
   import("./permissions.js").Permission

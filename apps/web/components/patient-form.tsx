@@ -26,7 +26,7 @@ export type PatientFormValues = z.output<typeof patientSchema>
 const NONE = "__none"
 
 /** Stored E.164 → the national format people type ("0532 123 45 67"). */
-function phoneForInput(e164: string | null): string | undefined {
+export function phoneForInput(e164: string | null): string | undefined {
   if (!e164) return undefined
   const m = /^\+90(\d{10})$/.exec(e164)
   return m ? `0${m[1]}` : e164

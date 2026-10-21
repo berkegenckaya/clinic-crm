@@ -12,6 +12,13 @@ describe("renderMessage", () => {
       }),
     ).toBe("Sayın Ayşe Yılmaz, 17 Ekim randevu. Gülüş")
   })
+
+  it("leaves no space before punctuation when a placeholder is empty", () => {
+    // An organisation owner has no surname (K-046).
+    expect(
+      renderMessage("Sayın {ad} {soyad}, {hayvan} için.", { ad: "Barınak", hayvan: "Pamuk" }),
+    ).toBe("Sayın Barınak, Pamuk için.")
+  })
 })
 
 describe("messageLink", () => {

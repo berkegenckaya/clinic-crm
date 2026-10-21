@@ -28,7 +28,8 @@ export const jawOfTooth = (n: number): "upper" | "lower" =>
 
 export const TOOTH_SURFACES = ["M", "O", "D", "B", "L"] as const
 export type ToothSurface = (typeof TOOTH_SURFACES)[number]
-export const TREATMENT_SCOPES = ["tooth", "surface", "jaw", "mouth"] as const
+/** `general`: not tied to the mouth (veterinary services, K-044). */
+export const TREATMENT_SCOPES = ["tooth", "surface", "jaw", "mouth", "general"] as const
 export type TreatmentScope = (typeof TREATMENT_SCOPES)[number]
 export const TOOTH_FINDING_KINDS = [
   "caries",
@@ -132,6 +133,18 @@ export const addPlanItemsSchema = z
     done: z.boolean().optional(),
   })
   .refine((v) => !!v.catalogId || !!v.name, { message: "Tedavi seçin", path: ["catalogId"] })
+/** A service performed now, without an offer (veterinary "Hizmetler", K-045). */
+export const addServiceSchema = z
+  .object({
+    catalogId: uuid.optional(),
+    name: label.optional(),
+    /** Overrides the catalogue price (kuruş). */
+    price: price.optional(),
+    notes: z.string().max(1000).optional(),
+    /** Who performed it (commission); the current user when left out. */
+    doctorId: uuid.optional(),
+  })
+  .refine((v) => !!v.catalogId || !!v.name, { message: "Hizmet seçin", path: ["catalogId"] })
 export const updatePlanItemSchema = z.object({
   status: z.enum(TREATMENT_ITEM_STATUSES).optional(),
   price: price.optional(),
@@ -149,6 +162,7 @@ export const planDiscountSchema = z.discriminatedUnion("type", [
 
 /** Clinic-wide treatment list (Tedaviler page). `from`/`to` filter on done date when status=done, else on creation. */
 export const listPlanItemsSchema = z.object({
+  patientId: uuid.optional(),
   status: z.enum(TREATMENT_ITEM_STATUSES).optional(),
   planStatus: z.enum(TREATMENT_PLAN_STATUSES).optional(),
   doctorId: uuid.optional(),
@@ -167,6 +181,7 @@ export type TreatmentPlanInput = z.infer<typeof treatmentPlanSchema>
 export type UpdateTreatmentPlanInput = z.infer<typeof updateTreatmentPlanSchema>
 export type AddPlanItemsInput = z.infer<typeof addPlanItemsSchema>
 export type UpdatePlanItemInput = z.infer<typeof updatePlanItemSchema>
+export type AddServiceInput = z.infer<typeof addServiceSchema>
 export type PlanDiscountInput = z.infer<typeof planDiscountSchema>
 
 // --- default catalogue (K-020) ----------------------------------------------

@@ -219,6 +219,8 @@ export class AssistantTools {
     const can = (...p: Permission[]) =>
       p.every((x) => hasPermission(actor.role, x) && !blocked.has(x))
     const tools: ToolSet = {}
+    // Mouth chart and medical-history form exist only in dental clinics (K-044).
+    const dental = actor.vertical !== "vet"
 
     if (can("patients.read"))
       tools.findPatients = tool({
@@ -743,7 +745,7 @@ export class AssistantTools {
         }),
       })
 
-    if (can("clinical.read", "patients.read"))
+    if (dental && can("clinical.read", "patients.read"))
       tools.patientAnamnesis = tool({
         description:
           "Hastanın anamnezini (hastalıklar, alerjiler, ilaçlar, kan sulandırıcı vb.) kullanıcıya gösterir.",

@@ -1,5 +1,5 @@
 import { createParamDecorator, type ExecutionContext } from "@nestjs/common"
-import type { ClinicRole } from "@clinic/contracts"
+import type { ClinicRole, ClinicVertical } from "@clinic/contracts"
 
 /** Who is making the request. Set by the auth guards, read by services and RLS. */
 export type ClinicActor = {
@@ -14,6 +14,8 @@ export type ClinicActor = {
   ip: string | null
   /** Doctor limited to their own patients by the clinic setting (K-037). */
   ownPatientsOnly?: boolean
+  /** Kind of the selected clinic (K-044); set together with clinicId. */
+  vertical?: ClinicVertical
 }
 
 export type PlatformActor = {

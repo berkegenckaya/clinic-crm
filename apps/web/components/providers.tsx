@@ -4,9 +4,17 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { useState } from "react"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
+import { VerticalProvider } from "@/components/vertical-provider"
 import { ApiError } from "@/lib/api"
+import type { ClinicVertical } from "@/lib/vertical"
 
-export function Providers({ children }: { children: React.ReactNode }) {
+export function Providers({
+  vertical,
+  children,
+}: {
+  vertical: ClinicVertical
+  children: React.ReactNode
+}) {
   const [client] = useState(
     () =>
       new QueryClient({
@@ -22,10 +30,12 @@ export function Providers({ children }: { children: React.ReactNode }) {
   )
   return (
     <QueryClientProvider client={client}>
-      <TooltipProvider delayDuration={300}>
-        {children}
-        <Toaster richColors position="top-right" />
-      </TooltipProvider>
+      <VerticalProvider value={vertical}>
+        <TooltipProvider delayDuration={300}>
+          {children}
+          <Toaster richColors position="top-right" />
+        </TooltipProvider>
+      </VerticalProvider>
     </QueryClientProvider>
   )
 }

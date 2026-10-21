@@ -32,6 +32,14 @@
                     "type": "string",
                     "minLength": 10,
                     "maxLength": 200
+                  },
+                  "vertical": {
+                    "default": "dental",
+                    "type": "string",
+                    "enum": [
+                      "dental",
+                      "vet"
+                    ]
                   }
                 },
                 "required": [
@@ -505,6 +513,11 @@
                       },
                       "aiAssistant": {
                         "type": "boolean"
+                      },
+                      "vaccineReminderDays": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 30
                       }
                     },
                     "additionalProperties": false
@@ -1635,7 +1648,8 @@
                       "treatment_history",
                       "patient_file",
                       "receipt",
-                      "account_statement"
+                      "account_statement",
+                      "vaccine_card"
                     ]
                   },
                   "planId": {
@@ -2791,7 +2805,8 @@
                       "tooth",
                       "surface",
                       "jaw",
-                      "mouth"
+                      "mouth",
+                      "general"
                     ]
                   },
                   "price": {
@@ -2914,7 +2929,8 @@
                       "tooth",
                       "surface",
                       "jaw",
-                      "mouth"
+                      "mouth",
+                      "general"
                     ]
                   },
                   "price": {
@@ -3035,7 +3051,8 @@
         "tags": [
           "clinical"
         ],
-        "x-required-permission": "clinical.read"
+        "x-required-permission": "clinical.read",
+        "x-required-vertical": "dental"
       },
       "post": {
         "operationId": "ClinicalController_createFinding",
@@ -3122,7 +3139,8 @@
         "tags": [
           "clinical"
         ],
-        "x-required-permission": "clinical.write"
+        "x-required-permission": "clinical.write",
+        "x-required-vertical": "dental"
       }
     },
     "/api/v1/findings/{id}": {
@@ -3202,7 +3220,8 @@
         "tags": [
           "clinical"
         ],
-        "x-required-permission": "clinical.write"
+        "x-required-permission": "clinical.write",
+        "x-required-vertical": "dental"
       },
       "delete": {
         "operationId": "ClinicalController_removeFinding",
@@ -3235,7 +3254,8 @@
         "tags": [
           "clinical"
         ],
-        "x-required-permission": "clinical.write"
+        "x-required-permission": "clinical.write",
+        "x-required-vertical": "dental"
       }
     },
     "/api/v1/patients/{patientId}/treatment-plans": {
@@ -3546,6 +3566,78 @@
         "x-required-permission": "clinical.write"
       }
     },
+    "/api/v1/patients/{patientId}/services": {
+      "post": {
+        "operationId": "ClinicalController_addService",
+        "parameters": [
+          {
+            "name": "patientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "catalogId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "price": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100000000000
+                  },
+                  "notes": {
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  "doctorId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "PERMISSION_DENIED · MFA_REQUIRED · CLINIC_NOT_SELECTED · CLINIC_SUSPENDED · CSRF_FAILED"
+          }
+        },
+        "security": [
+          {
+            "clinic-session": []
+          },
+          {
+            "csrf": []
+          }
+        ],
+        "tags": [
+          "clinical"
+        ],
+        "x-required-permission": "clinical.write",
+        "x-required-vertical": "vet"
+      }
+    },
     "/api/v1/treatment-plans/{id}/discount": {
       "post": {
         "operationId": "ClinicalController_discountPlan",
@@ -3662,6 +3754,16 @@
       "get": {
         "operationId": "ClinicalController_listItems",
         "parameters": [
+          {
+            "name": "patientId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
           {
             "name": "status",
             "required": false,
@@ -3901,7 +4003,8 @@
         "tags": [
           "clinical"
         ],
-        "x-required-permission": "clinical.read"
+        "x-required-permission": "clinical.read",
+        "x-required-vertical": "dental"
       },
       "post": {
         "operationId": "AnamnesisController_record",
@@ -4029,7 +4132,8 @@
         "tags": [
           "clinical"
         ],
-        "x-required-permission": "patients.write"
+        "x-required-permission": "patients.write",
+        "x-required-vertical": "dental"
       }
     },
     "/api/v1/patients/{patientId}/anamnesis/history": {
@@ -4064,7 +4168,8 @@
         "tags": [
           "clinical"
         ],
-        "x-required-permission": "clinical.read"
+        "x-required-permission": "clinical.read",
+        "x-required-vertical": "dental"
       }
     },
     "/api/v1/patients/{patientId}/account": {
@@ -5880,6 +5985,7 @@
                       "no_show",
                       "recall",
                       "birthday",
+                      "vaccine_due",
                       "general"
                     ]
                   },
@@ -5962,6 +6068,7 @@
                       "no_show",
                       "recall",
                       "birthday",
+                      "vaccine_due",
                       "general"
                     ]
                   },
@@ -6062,7 +6169,8 @@
                 "installments",
                 "no_show",
                 "recall",
-                "birthdays"
+                "birthdays",
+                "vaccines"
               ]
             }
           }
@@ -6175,6 +6283,7 @@
                       "no_show",
                       "recall",
                       "birthday",
+                      "vaccine_due",
                       "general"
                     ]
                   },
@@ -6470,6 +6579,1286 @@
           "messaging"
         ],
         "x-required-permission": "clinic.settings.manage"
+      }
+    },
+    "/api/v1/clients": {
+      "get": {
+        "operationId": "VeterinaryController_list",
+        "parameters": [
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 1,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 25,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "PERMISSION_DENIED · MFA_REQUIRED · CLINIC_NOT_SELECTED · CLINIC_SUSPENDED · CSRF_FAILED"
+          }
+        },
+        "security": [
+          {
+            "clinic-session": []
+          },
+          {
+            "csrf": []
+          }
+        ],
+        "tags": [
+          "veterinary"
+        ],
+        "x-required-permission": "patients.read",
+        "x-required-vertical": "vet"
+      },
+      "post": {
+        "operationId": "VeterinaryController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "default": "person",
+                    "type": "string",
+                    "enum": [
+                      "person",
+                      "organization"
+                    ]
+                  },
+                  "firstName": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "lastName": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "phone": {
+                    "type": "string",
+                    "maxLength": 32
+                  },
+                  "email": {
+                    "type": "string",
+                    "maxLength": 254,
+                    "format": "email",
+                    "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                  },
+                  "nationalId": {
+                    "type": "string",
+                    "pattern": "^[1-9]\\d{10}$"
+                  },
+                  "address": {
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  "notes": {
+                    "type": "string",
+                    "maxLength": 5000
+                  },
+                  "kvkkConsent": {
+                    "type": "boolean"
+                  },
+                  "marketingConsent": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "firstName"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "PERMISSION_DENIED · MFA_REQUIRED · CLINIC_NOT_SELECTED · CLINIC_SUSPENDED · CSRF_FAILED"
+          }
+        },
+        "security": [
+          {
+            "clinic-session": []
+          },
+          {
+            "csrf": []
+          }
+        ],
+        "tags": [
+          "veterinary"
+        ],
+        "x-required-permission": "patients.write",
+        "x-required-vertical": "vet"
+      }
+    },
+    "/api/v1/clients/{id}": {
+      "get": {
+        "operationId": "VeterinaryController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "PERMISSION_DENIED · MFA_REQUIRED · CLINIC_NOT_SELECTED · CLINIC_SUSPENDED · CSRF_FAILED"
+          }
+        },
+        "security": [
+          {
+            "clinic-session": []
+          },
+          {
+            "csrf": []
+          }
+        ],
+        "tags": [
+          "veterinary"
+        ],
+        "x-required-permission": "patients.read",
+        "x-required-vertical": "vet"
+      },
+      "patch": {
+        "operationId": "VeterinaryController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "person",
+                      "organization"
+                    ]
+                  },
+                  "firstName": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "lastName": {
+                    "nullable": true,
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "phone": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 32
+                  },
+                  "email": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 254,
+                    "format": "email",
+                    "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                  },
+                  "nationalId": {
+                    "nullable": true,
+                    "type": "string",
+                    "pattern": "^[1-9]\\d{10}$"
+                  },
+                  "address": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  "notes": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 5000
+                  },
+                  "kvkkConsent": {
+                    "type": "boolean"
+                  },
+                  "marketingConsent": {
+                    "type": "boolean"
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "version"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "PERMISSION_DENIED · MFA_REQUIRED · CLINIC_NOT_SELECTED · CLINIC_SUSPENDED · CSRF_FAILED"
+          }
+        },
+        "security": [
+          {
+            "clinic-session": []
+          },
+          {
+            "csrf": []
+          }
+        ],
+        "tags": [
+          "veterinary"
+        ],
+        "x-required-permission": "patients.write",
+        "x-required-vertical": "vet"
+      },
+      "delete": {
+        "operationId": "VeterinaryController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "PERMISSION_DENIED · MFA_REQUIRED · CLINIC_NOT_SELECTED · CLINIC_SUSPENDED · CSRF_FAILED"
+          }
+        },
+        "security": [
+          {
+            "clinic-session": []
+          },
+          {
+            "csrf": []
+          }
+        ],
+        "tags": [
+          "veterinary"
+        ],
+        "x-required-permission": "patients.delete",
+        "x-required-vertical": "vet"
+      }
+    },
+    "/api/v1/clients/{id}/account": {
+      "get": {
+        "operationId": "VeterinaryController_account",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "PERMISSION_DENIED · MFA_REQUIRED · CLINIC_NOT_SELECTED · CLINIC_SUSPENDED · CSRF_FAILED"
+          }
+        },
+        "security": [
+          {
+            "clinic-session": []
+          },
+          {
+            "csrf": []
+          }
+        ],
+        "tags": [
+          "veterinary"
+        ],
+        "x-required-permission": "finance.collect",
+        "x-required-vertical": "vet"
+      }
+    },
+    "/api/v1/animals": {
+      "post": {
+        "operationId": "VeterinaryController_createAnimal",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "species": {
+                    "type": "string",
+                    "enum": [
+                      "cat",
+                      "dog",
+                      "bird",
+                      "rabbit",
+                      "rodent",
+                      "reptile",
+                      "other"
+                    ]
+                  },
+                  "breed": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "color": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "gender": {
+                    "type": "string",
+                    "enum": [
+                      "female",
+                      "male"
+                    ]
+                  },
+                  "neutered": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "birthDate": {
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                  },
+                  "microchipNo": {
+                    "type": "string",
+                    "pattern": "^[0-9A-Za-z]{6,20}$"
+                  },
+                  "alerts": {
+                    "default": [],
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 40
+                    }
+                  },
+                  "notes": {
+                    "type": "string",
+                    "maxLength": 5000
+                  },
+                  "clientId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "client": {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "default": "person",
+                        "type": "string",
+                        "enum": [
+                          "person",
+                          "organization"
+                        ]
+                      },
+                      "firstName": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 120
+                      },
+                      "lastName": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 120
+                      },
+                      "phone": {
+                        "type": "string",
+                        "maxLength": 32
+                      },
+                      "email": {
+                        "type": "string",
+                        "maxLength": 254,
+                        "format": "email",
+                        "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                      },
+                      "nationalId": {
+                        "type": "string",
+                        "pattern": "^[1-9]\\d{10}$"
+                      },
+                      "address": {
+                        "type": "string",
+                        "maxLength": 500
+                      },
+                      "notes": {
+                        "type": "string",
+                        "maxLength": 5000
+                      },
+                      "kvkkConsent": {
+                        "type": "boolean"
+                      },
+                      "marketingConsent": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "firstName"
+                    ]
+                  }
+                },
+                "required": [
+                  "name",
+                  "species"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "PERMISSION_DENIED · MFA_REQUIRED · CLINIC_NOT_SELECTED · CLINIC_SUSPENDED · CSRF_FAILED"
+          }
+        },
+        "security": [
+          {
+            "clinic-session": []
+          },
+          {
+            "csrf": []
+          }
+        ],
+        "tags": [
+          "veterinary"
+        ],
+        "x-required-permission": "patients.write",
+        "x-required-vertical": "vet"
+      }
+    },
+    "/api/v1/patients/{id}/animal": {
+      "get": {
+        "operationId": "VeterinaryController_getAnimal",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "PERMISSION_DENIED · MFA_REQUIRED · CLINIC_NOT_SELECTED · CLINIC_SUSPENDED · CSRF_FAILED"
+          }
+        },
+        "security": [
+          {
+            "clinic-session": []
+          },
+          {
+            "csrf": []
+          }
+        ],
+        "tags": [
+          "veterinary"
+        ],
+        "x-required-permission": "patients.read",
+        "x-required-vertical": "vet"
+      },
+      "patch": {
+        "operationId": "VeterinaryController_updateAnimal",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "species": {
+                    "type": "string",
+                    "enum": [
+                      "cat",
+                      "dog",
+                      "bird",
+                      "rabbit",
+                      "rodent",
+                      "reptile",
+                      "other"
+                    ]
+                  },
+                  "breed": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "color": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "gender": {
+                    "nullable": true,
+                    "type": "string",
+                    "enum": [
+                      "female",
+                      "male"
+                    ]
+                  },
+                  "neutered": {
+                    "type": "boolean"
+                  },
+                  "birthDate": {
+                    "nullable": true,
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                  },
+                  "microchipNo": {
+                    "nullable": true,
+                    "type": "string",
+                    "pattern": "^[0-9A-Za-z]{6,20}$"
+                  },
+                  "alerts": {
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 40
+                    }
+                  },
+                  "notes": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 5000
+                  },
+                  "clientId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "deceased": {
+                    "type": "boolean"
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "version"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "PERMISSION_DENIED · MFA_REQUIRED · CLINIC_NOT_SELECTED · CLINIC_SUSPENDED · CSRF_FAILED"
+          }
+        },
+        "security": [
+          {
+            "clinic-session": []
+          },
+          {
+            "csrf": []
+          }
+        ],
+        "tags": [
+          "veterinary"
+        ],
+        "x-required-permission": "patients.write",
+        "x-required-vertical": "vet"
+      }
+    },
+    "/api/v1/vaccine-types": {
+      "get": {
+        "operationId": "VeterinaryController_vaccineTypes",
+        "parameters": [
+          {
+            "name": "includeInactive",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "PERMISSION_DENIED · MFA_REQUIRED · CLINIC_NOT_SELECTED · CLINIC_SUSPENDED · CSRF_FAILED"
+          }
+        },
+        "security": [
+          {
+            "clinic-session": []
+          },
+          {
+            "csrf": []
+          }
+        ],
+        "tags": [
+          "veterinary"
+        ],
+        "x-required-permission": "clinical.read",
+        "x-required-vertical": "vet"
+      },
+      "post": {
+        "operationId": "VeterinaryController_createVaccineType",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "species": {
+                    "default": [],
+                    "maxItems": 7,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "cat",
+                        "dog",
+                        "bird",
+                        "rabbit",
+                        "rodent",
+                        "reptile",
+                        "other"
+                      ]
+                    }
+                  },
+                  "seriesDoses": {
+                    "default": 1,
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 6
+                  },
+                  "seriesIntervalDays": {
+                    "default": null,
+                    "nullable": true,
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 365
+                  },
+                  "boosterDays": {
+                    "default": null,
+                    "nullable": true,
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1825
+                  },
+                  "catalogId": {
+                    "default": null,
+                    "nullable": true,
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "isActive": {
+                    "default": true,
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "name"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "PERMISSION_DENIED · MFA_REQUIRED · CLINIC_NOT_SELECTED · CLINIC_SUSPENDED · CSRF_FAILED"
+          }
+        },
+        "security": [
+          {
+            "clinic-session": []
+          },
+          {
+            "csrf": []
+          }
+        ],
+        "tags": [
+          "veterinary"
+        ],
+        "x-required-permission": "clinic.settings.manage",
+        "x-required-vertical": "vet"
+      }
+    },
+    "/api/v1/vaccine-types/{id}": {
+      "patch": {
+        "operationId": "VeterinaryController_updateVaccineType",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "species": {
+                    "maxItems": 7,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "cat",
+                        "dog",
+                        "bird",
+                        "rabbit",
+                        "rodent",
+                        "reptile",
+                        "other"
+                      ]
+                    }
+                  },
+                  "seriesDoses": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 6
+                  },
+                  "seriesIntervalDays": {
+                    "nullable": true,
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 365
+                  },
+                  "boosterDays": {
+                    "nullable": true,
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1825
+                  },
+                  "catalogId": {
+                    "nullable": true,
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "isActive": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "PERMISSION_DENIED · MFA_REQUIRED · CLINIC_NOT_SELECTED · CLINIC_SUSPENDED · CSRF_FAILED"
+          }
+        },
+        "security": [
+          {
+            "clinic-session": []
+          },
+          {
+            "csrf": []
+          }
+        ],
+        "tags": [
+          "veterinary"
+        ],
+        "x-required-permission": "clinic.settings.manage",
+        "x-required-vertical": "vet"
+      },
+      "delete": {
+        "operationId": "VeterinaryController_removeVaccineType",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "PERMISSION_DENIED · MFA_REQUIRED · CLINIC_NOT_SELECTED · CLINIC_SUSPENDED · CSRF_FAILED"
+          }
+        },
+        "security": [
+          {
+            "clinic-session": []
+          },
+          {
+            "csrf": []
+          }
+        ],
+        "tags": [
+          "veterinary"
+        ],
+        "x-required-permission": "clinic.settings.manage",
+        "x-required-vertical": "vet"
+      }
+    },
+    "/api/v1/vaccinations/due": {
+      "get": {
+        "operationId": "VeterinaryController_dueVaccinations",
+        "parameters": [
+          {
+            "name": "window",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "all",
+              "type": "string",
+              "enum": [
+                "overdue",
+                "week",
+                "month",
+                "all"
+              ]
+            }
+          },
+          {
+            "name": "species",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "cat",
+                "dog",
+                "bird",
+                "rabbit",
+                "rodent",
+                "reptile",
+                "other"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 1,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 25,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "PERMISSION_DENIED · MFA_REQUIRED · CLINIC_NOT_SELECTED · CLINIC_SUSPENDED · CSRF_FAILED"
+          }
+        },
+        "security": [
+          {
+            "clinic-session": []
+          },
+          {
+            "csrf": []
+          }
+        ],
+        "tags": [
+          "veterinary"
+        ],
+        "x-required-permission": "clinical.read",
+        "x-required-vertical": "vet"
+      }
+    },
+    "/api/v1/patients/{id}/vaccinations": {
+      "get": {
+        "operationId": "VeterinaryController_listVaccinations",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "PERMISSION_DENIED · MFA_REQUIRED · CLINIC_NOT_SELECTED · CLINIC_SUSPENDED · CSRF_FAILED"
+          }
+        },
+        "security": [
+          {
+            "clinic-session": []
+          },
+          {
+            "csrf": []
+          }
+        ],
+        "tags": [
+          "veterinary"
+        ],
+        "x-required-permission": "clinical.read",
+        "x-required-vertical": "vet"
+      },
+      "post": {
+        "operationId": "VeterinaryController_createVaccination",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "vaccineTypeId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "givenOn": {
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                  },
+                  "dose": {
+                    "nullable": true,
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 6
+                  },
+                  "nextDueOn": {
+                    "nullable": true,
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                  },
+                  "lotNo": {
+                    "type": "string",
+                    "maxLength": 60
+                  },
+                  "manufacturer": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "notes": {
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  "doctorId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "charge": {
+                    "default": true,
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "PERMISSION_DENIED · MFA_REQUIRED · CLINIC_NOT_SELECTED · CLINIC_SUSPENDED · CSRF_FAILED"
+          }
+        },
+        "security": [
+          {
+            "clinic-session": []
+          },
+          {
+            "csrf": []
+          }
+        ],
+        "tags": [
+          "veterinary"
+        ],
+        "x-required-permission": "clinical.write",
+        "x-required-vertical": "vet"
+      }
+    },
+    "/api/v1/vaccinations/{id}": {
+      "patch": {
+        "operationId": "VeterinaryController_updateVaccination",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "givenOn": {
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                  },
+                  "dose": {
+                    "nullable": true,
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 6
+                  },
+                  "nextDueOn": {
+                    "nullable": true,
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                  },
+                  "lotNo": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 60
+                  },
+                  "manufacturer": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "notes": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  "doctorId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "PERMISSION_DENIED · MFA_REQUIRED · CLINIC_NOT_SELECTED · CLINIC_SUSPENDED · CSRF_FAILED"
+          }
+        },
+        "security": [
+          {
+            "clinic-session": []
+          },
+          {
+            "csrf": []
+          }
+        ],
+        "tags": [
+          "veterinary"
+        ],
+        "x-required-permission": "clinical.write",
+        "x-required-vertical": "vet"
+      },
+      "delete": {
+        "operationId": "VeterinaryController_removeVaccination",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "UNAUTHENTICATED — no valid session cookie"
+          },
+          "403": {
+            "description": "PERMISSION_DENIED · MFA_REQUIRED · CLINIC_NOT_SELECTED · CLINIC_SUSPENDED · CSRF_FAILED"
+          }
+        },
+        "security": [
+          {
+            "clinic-session": []
+          },
+          {
+            "csrf": []
+          }
+        ],
+        "tags": [
+          "veterinary"
+        ],
+        "x-required-permission": "clinical.write",
+        "x-required-vertical": "vet"
       }
     },
     "/api/v1/assistant/status": {

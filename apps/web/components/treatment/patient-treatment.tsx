@@ -53,7 +53,8 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { Toggle } from "@/components/ui/toggle"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { useCan, useMe } from "@/hooks/use-me"
+import { useDoctors } from "@/hooks/use-doctors"
+import { useCan } from "@/hooks/use-me"
 import { api } from "@/lib/api"
 import {
   FINDING_LABELS,
@@ -66,24 +67,13 @@ import {
 } from "@/lib/clinical"
 import { errorMessage } from "@/lib/errors"
 import { recentTreatmentIds, rememberTreatment } from "@/lib/recent-treatments"
-import type { Member, Patient } from "@/lib/types"
+import type { Patient } from "@/lib/types"
 import { AddTreatmentDialog, type AddTreatmentRequest } from "./add-treatment-dialog"
 import { FindingDialog } from "./finding-dialog"
 import { PlanCard, type PlanActions } from "./plan-card"
 import { TreatmentHistory } from "./treatment-history"
 
 type PlanDialogState = { mode: "create" } | { mode: "edit"; plan: TreatmentPlan } | null
-const TREATING_ROLES = ["owner", "admin", "doctor"]
-
-/** Active members who can be a plan's responsible doctor, and the current user's membership. */
-function useDoctors() {
-  const me = useMe()
-  const members = useQuery({ queryKey: ["members"], queryFn: () => api.get<Member[]>("/members") })
-  const doctors = (members.data ?? []).filter((m) => m.isActive && TREATING_ROLES.includes(m.role))
-  const self = doctors.find((m) => m.userId === me.data?.user.id) ?? null
-  return { doctors, self }
-}
-
 function PlanDialog({
   state,
   onClose,

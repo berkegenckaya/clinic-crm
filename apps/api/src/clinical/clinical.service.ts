@@ -1,8 +1,21 @@
 import { Injectable } from "@nestjs/common"
-import { aliasedTable, and, asc, desc, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm"
+import {
+  aliasedTable,
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  lt,
+  sql,
+  type SQL,
+} from "drizzle-orm"
 import type {
   UnscheduledTreatmentPatient,
   AddPlanItemsInput,
+  AddServiceInput,
   FindingInput,
   ListPlanItemsInput,
   PlanDiscountInput,
@@ -11,6 +24,7 @@ import type {
   UpdatePlanItemInput,
   UpdateTreatmentPlanInput,
   TreatmentEffect,
+  TreatmentScope,
   ToothSurface,
 } from "@clinic/contracts"
 import {
@@ -164,7 +178,11 @@ export class ClinicalService {
   listPlans(actor: ClinicScopedActor, patientId: string) {
     return this.db.tx(actor, async (tx) => {
       await this.assertPatient(tx, patientId, notFound)
-      return this.plansView(tx, eq(treatmentPlans.patientId, patientId))
+      // The services record (K-045) is listed as services, not as a plan card.
+      return this.plansView(
+        tx,
+        and(eq(treatmentPlans.patientId, patientId), eq(treatmentPlans.kind, "plan"))!,
+      )
     })
   }
 
@@ -202,7 +220,7 @@ export class ClinicalService {
 
   updatePlan(actor: ClinicScopedActor, id: string, input: UpdateTreatmentPlanInput) {
     return this.db.tx(actor, async (tx) => {
-      const current = await this.plan(tx, id)
+      const current = await this.plan(tx, id, true)
       if (current.version !== input.version) throw conflict("VERSION_CONFLICT")
       if (input.doctorId) await this.assertDoctor(tx, input.doctorId)
       const status = input.status ?? current.status
@@ -239,7 +257,7 @@ export class ClinicalService {
 
   removePlan(actor: ClinicScopedActor, id: string) {
     return this.db.tx(actor, async (tx) => {
-      const current = await this.plan(tx, id)
+      const current = await this.plan(tx, id, true)
       if (await this.hasDone(tx, id)) throw conflict("PLAN_HAS_DONE_ITEMS")
       await tx.delete(treatmentPlans).where(eq(treatmentPlans.id, id))
       await this.audit.record(tx, actor, {
@@ -377,6 +395,7 @@ export class ClinicalService {
         .where(
           and(
             isNull(patients.deletedAt),
+            input.patientId ? eq(treatmentPlans.patientId, input.patientId) : undefined,
             input.status ? eq(treatmentPlanItems.status, input.status) : undefined,
             input.planStatus ? eq(treatmentPlans.status, input.planStatus) : undefined,
             input.doctorId ? eq(treatmentPlans.doctorId, input.doctorId) : undefined,
@@ -391,13 +410,67 @@ export class ClinicalService {
 
   addItems(actor: ClinicScopedActor, planId: string, input: AddPlanItemsInput) {
     return this.db.tx(actor, async (tx) => {
-      const plan = await this.plan(tx, planId)
+      const plan = await this.plan(tx, planId, true)
       if (plan.status === "rejected") throw conflict("PLAN_LOCKED")
+      return this.insertItems(tx, actor, plan, input)
+    })
+  }
 
+  /**
+   * A service performed now, without an offer (veterinary "Hizmetler",
+   * K-045). It goes to the patient's services record: one approved plan per
+   * patient, created on first use, with no responsible doctor so the
+   * commission follows who performed each line.
+   */
+  addService(actor: ClinicScopedActor, patientId: string, input: AddServiceInput) {
+    return this.db.tx(actor, (tx) => this.addServiceIn(tx, actor, patientId, input))
+  }
+
+  /** `addService` inside the caller's transaction (vaccinations charge this way, K-046). */
+  async addServiceIn(tx: Tx, actor: ClinicScopedActor, patientId: string, input: AddServiceInput) {
+    await this.assertPatient(tx, patientId, notFound)
+    if (input.doctorId) await this.assertDoctor(tx, input.doctorId)
+    await tx
+      .insert(treatmentPlans)
+      .values({
+        clinicId: actor.clinicId,
+        patientId,
+        name: "Hizmetler",
+        kind: "services",
+        status: "approved",
+        approvedAt: new Date(),
+        createdBy: actor.userId,
+      })
+      .onConflictDoNothing()
+    const [plan] = await tx
+      .select()
+      .from(treatmentPlans)
+      .where(and(eq(treatmentPlans.patientId, patientId), eq(treatmentPlans.kind, "services")))
+    const [item] = await this.insertItems(
+      tx,
+      actor,
+      plan!,
+      { catalogId: input.catalogId, name: input.name, price: input.price, notes: input.notes },
+      input.doctorId ?? actor.membershipId,
+    )
+    return item!
+  }
+
+  /** Adds lines to a plan; `doneBy` saves them as performed by that member. */
+  private async insertItems(
+    tx: Tx,
+    actor: ClinicScopedActor,
+    plan: typeof treatmentPlans.$inferSelect,
+    input: AddPlanItemsInput,
+    doneBy?: string,
+  ) {
+    const planId = plan.id
+    const done = !!input.done || !!doneBy
+    {
       let name = input.name
       let effect: TreatmentEffect | null = null
       let price = input.price
-      let scope: "tooth" | "surface" | "jaw" | "mouth"
+      let scope: TreatmentScope
       if (input.catalogId) {
         const [c] = await tx
           .select()
@@ -416,6 +489,8 @@ export class ClinicalService {
       const surfaces = input.surfaces ?? []
       const needsTeeth = scope === "tooth" || scope === "surface"
       if (
+        // No mouth chart outside dentistry (K-044).
+        (actor.vertical === "vet" && (teeth.length || input.jaw || surfaces.length)) ||
         (needsTeeth && !teeth.length) ||
         (scope === "surface" && !surfaces.length) ||
         (scope === "jaw" && !input.jaw)
@@ -430,8 +505,8 @@ export class ClinicalService {
         price: price ?? 0,
         effect,
         notes: input.notes || null,
-        ...(input.done
-          ? { status: "done" as const, doneAt: new Date(), doneBy: actor.membershipId }
+        ...(done
+          ? { status: "done" as const, doneAt: new Date(), doneBy: doneBy ?? actor.membershipId }
           : {}),
       }
       const rows = needsTeeth
@@ -442,9 +517,9 @@ export class ClinicalService {
           }))
         : [{ ...base, jaw: scope === "jaw" ? input.jaw! : null }]
       // "Done today" skips the separate approval step: the draft plan is approved.
-      if (input.done && plan.status === "draft") await this.approve(tx, planId)
+      if (done && plan.status === "draft") await this.approve(tx, planId)
       const items = await tx.insert(treatmentPlanItems).values(rows).returning(itemColumns)
-      if (input.done) {
+      if (done) {
         for (const item of items) await this.applyEffect(tx, actor, plan.patientId, item)
         await this.inventory.consume(tx, actor, items)
       }
@@ -453,74 +528,77 @@ export class ClinicalService {
         entityType: "treatment_plan",
         entityId: planId,
         patientId: plan.patientId,
-        meta: { count: items.length, done: !!input.done },
+        meta: { count: items.length, done },
       })
       return items
-    })
+    }
   }
 
   updateItem(actor: ClinicScopedActor, id: string, input: UpdatePlanItemInput) {
-    return this.db.tx(actor, async (tx) => {
-      const [item] = await tx
-        .select({
-          status: treatmentPlanItems.status,
-          planId: treatmentPlanItems.planId,
-          price: treatmentPlanItems.price,
-          discount: treatmentPlanItems.discount,
-          appliedFindingId: treatmentPlanItems.appliedFindingId,
-        })
-        .from(treatmentPlanItems)
-        .where(eq(treatmentPlanItems.id, id))
-      if (!item) throw notFound()
-      const plan = await this.plan(tx, item.planId)
-      if (plan.status === "rejected") throw conflict("PLAN_LOCKED")
-      if (input.status === "done" && plan.status !== "approved") throw conflict("PLAN_NOT_APPROVED")
-      // A performed treatment's price is what the patient owes (K-024); change it only while planned.
-      if (
-        (input.price !== undefined || input.discount !== undefined) &&
-        (input.status ?? item.status) !== "planned"
-      )
-        throw conflict("ITEM_NOT_PLANNED")
-      // A lower price caps the discount; an explicit discount must fit the price.
-      const price = input.price ?? item.price
-      if (input.discount !== undefined && input.discount > price)
-        throw badRequest("DISCOUNT_TOO_HIGH")
-      const discount =
-        input.discount ?? (input.price !== undefined ? Math.min(item.discount, price) : undefined)
+    return this.db.tx(actor, (tx) => this.updateItemIn(tx, actor, id, input))
+  }
 
-      const statusChanged = input.status !== undefined && input.status !== item.status
-      const done = input.status === "done"
-      const [updated] = await tx
-        .update(treatmentPlanItems)
-        .set({
-          status: input.status,
-          price: input.price,
-          discount,
-          surfaces: input.surfaces,
-          notes: input.notes === undefined ? undefined : input.notes || null,
-          doneAt: statusChanged ? (done ? new Date() : null) : undefined,
-          doneBy: statusChanged ? (done ? actor.membershipId : null) : undefined,
-        })
-        .where(eq(treatmentPlanItems.id, id))
-        .returning(itemColumns)
-      if (statusChanged && done) {
-        await this.applyEffect(tx, actor, plan.patientId, updated!)
-        await this.inventory.consume(tx, actor, [updated!])
-      } else if (statusChanged && item.status === "done") {
-        // Undo removes the finding the treatment added; findings it cleared stay cleared.
-        if (item.appliedFindingId)
-          await tx.delete(toothFindings).where(eq(toothFindings.id, item.appliedFindingId))
-        await this.inventory.release(tx, [id])
-      }
-      await this.audit.record(tx, actor, {
-        action: "treatment_plan.item_update",
-        entityType: "treatment_plan_item",
-        entityId: id,
-        patientId: plan.patientId,
-        meta: { fields: Object.keys(input), status: input.status ?? null },
+  /** `updateItem` inside the caller's transaction. */
+  async updateItemIn(tx: Tx, actor: ClinicScopedActor, id: string, input: UpdatePlanItemInput) {
+    const [item] = await tx
+      .select({
+        status: treatmentPlanItems.status,
+        planId: treatmentPlanItems.planId,
+        price: treatmentPlanItems.price,
+        discount: treatmentPlanItems.discount,
+        appliedFindingId: treatmentPlanItems.appliedFindingId,
       })
-      return updated!
+      .from(treatmentPlanItems)
+      .where(eq(treatmentPlanItems.id, id))
+    if (!item) throw notFound()
+    const plan = await this.plan(tx, item.planId)
+    if (plan.status === "rejected") throw conflict("PLAN_LOCKED")
+    if (input.status === "done" && plan.status !== "approved") throw conflict("PLAN_NOT_APPROVED")
+    // A performed treatment's price is what the patient owes (K-024); change it only while planned.
+    if (
+      (input.price !== undefined || input.discount !== undefined) &&
+      (input.status ?? item.status) !== "planned"
+    )
+      throw conflict("ITEM_NOT_PLANNED")
+    // A lower price caps the discount; an explicit discount must fit the price.
+    const price = input.price ?? item.price
+    if (input.discount !== undefined && input.discount > price)
+      throw badRequest("DISCOUNT_TOO_HIGH")
+    const discount =
+      input.discount ?? (input.price !== undefined ? Math.min(item.discount, price) : undefined)
+
+    const statusChanged = input.status !== undefined && input.status !== item.status
+    const done = input.status === "done"
+    const [updated] = await tx
+      .update(treatmentPlanItems)
+      .set({
+        status: input.status,
+        price: input.price,
+        discount,
+        surfaces: input.surfaces,
+        notes: input.notes === undefined ? undefined : input.notes || null,
+        doneAt: statusChanged ? (done ? new Date() : null) : undefined,
+        doneBy: statusChanged ? (done ? actor.membershipId : null) : undefined,
+      })
+      .where(eq(treatmentPlanItems.id, id))
+      .returning(itemColumns)
+    if (statusChanged && done) {
+      await this.applyEffect(tx, actor, plan.patientId, updated!)
+      await this.inventory.consume(tx, actor, [updated!])
+    } else if (statusChanged && item.status === "done") {
+      // Undo removes the finding the treatment added; findings it cleared stay cleared.
+      if (item.appliedFindingId)
+        await tx.delete(toothFindings).where(eq(toothFindings.id, item.appliedFindingId))
+      await this.inventory.release(tx, [id])
+    }
+    await this.audit.record(tx, actor, {
+      action: "treatment_plan.item_update",
+      entityType: "treatment_plan_item",
+      entityId: id,
+      patientId: plan.patientId,
+      meta: { fields: Object.keys(input), status: input.status ?? null },
     })
+    return updated!
   }
 
   /**
@@ -529,7 +607,7 @@ export class ClinicalService {
    */
   discountPlan(actor: ClinicScopedActor, id: string, input: PlanDiscountInput) {
     return this.db.tx(actor, async (tx) => {
-      const plan = await this.plan(tx, id)
+      const plan = await this.plan(tx, id, true)
       if (plan.status === "rejected") throw conflict("PLAN_LOCKED")
       const items = await tx
         .select({ id: treatmentPlanItems.id, price: treatmentPlanItems.price })
@@ -587,7 +665,7 @@ export class ClinicalService {
 
   // --- helpers --------------------------------------------------------------
 
-  private async plansView(tx: Tx, where: ReturnType<typeof eq>) {
+  private async plansView(tx: Tx, where: SQL) {
     const plans = await tx
       .select({
         id: treatmentPlans.id,
@@ -726,9 +804,11 @@ export class ClinicalService {
     return p!
   }
 
-  private async plan(tx: Tx, id: string) {
+  /** `asPlan`: plan endpoints may not change the services record (K-045). */
+  private async plan(tx: Tx, id: string, asPlan = false) {
     const [p] = await tx.select().from(treatmentPlans).where(eq(treatmentPlans.id, id))
     if (!p) throw notFound()
+    if (asPlan && p.kind === "services") throw conflict("PLAN_LOCKED")
     return p
   }
 

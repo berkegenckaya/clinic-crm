@@ -2,6 +2,7 @@ import { HttpException, Injectable } from "@nestjs/common"
 import { tool, type Tool } from "ai"
 import {
   ASSISTANT_ACTION_NAMES,
+  DENTAL_ONLY_ACTIONS,
   ASSISTANT_ACTIONS,
   STEP_REF,
   anamnesisSchema,
@@ -71,10 +72,13 @@ export class AssistantActions {
     timeZone: string,
     blocked: ReadonlySet<string> = new Set(),
   ): Tool | null {
-    const allowed = ASSISTANT_ACTION_NAMES.filter((name) =>
-      ASSISTANT_ACTIONS[name].permissions.every(
-        (p) => hasPermission(actor.role, p) && !blocked.has(p),
-      ),
+    const allowed = ASSISTANT_ACTION_NAMES.filter(
+      (name) =>
+        ASSISTANT_ACTIONS[name].permissions.every(
+          (p) => hasPermission(actor.role, p) && !blocked.has(p),
+        ) &&
+        // Mouth chart and medical-history form exist only in dental clinics (K-044).
+        (actor.vertical !== "vet" || !DENTAL_ONLY_ACTIONS.includes(name)),
     )
     if (!allowed.length) return null
     const list = allowed.map((n) => `- ${n}: ${ASSISTANT_ACTIONS[n].description}`).join("\n")

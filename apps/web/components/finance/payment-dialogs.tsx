@@ -50,6 +50,8 @@ export function useRefreshFinance() {
   const queryClient = useQueryClient()
   return () => {
     queryClient.invalidateQueries({ queryKey: ["finance"] })
+    // Vet owner cards show their animals' balances (K-045).
+    queryClient.invalidateQueries({ queryKey: ["clients"] })
     queryClient.invalidateQueries({ queryKey: ["audit"] })
   }
 }

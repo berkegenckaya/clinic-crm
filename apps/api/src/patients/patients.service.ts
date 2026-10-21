@@ -1,7 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common"
-import { and, desc, eq, isNull, lt, sql } from "drizzle-orm"
+import { and, desc, eq, isNull, lt, or, sql } from "drizzle-orm"
 import type { ListPatientsInput, PatientInput, UpdatePatientInput } from "@clinic/contracts"
-import { patients } from "@clinic/db"
+import { animalProfiles, clients, patients } from "@clinic/db"
 import type { ClinicScopedActor, PlatformActor } from "../common/actor.js"
 import { encrypt, hmac } from "../common/crypto.js"
 import { conflict, notFound } from "../common/errors.js"
@@ -25,6 +25,7 @@ const publicColumns = {
   source: patients.source,
   referredBy: patients.referredBy,
   notes: patients.notes,
+  clientId: patients.clientId,
   kvkkConsentAt: patients.kvkkConsentAt,
   marketingConsentAt: patients.marketingConsentAt,
   hasNationalId: sql<boolean>`${patients.nationalIdHash} is not null`,
@@ -40,6 +41,14 @@ const listColumns = {
   lastName: patients.lastName,
   phoneE164: patients.phoneE164,
   createdAt: patients.createdAt,
+  /** Veterinary clinics (K-045); null for dental patients. */
+  animal: { species: animalProfiles.species, breed: animalProfiles.breed },
+  owner: {
+    id: clients.id,
+    kind: clients.kind,
+    firstName: clients.firstName,
+    lastName: clients.lastName,
+  },
 }
 
 @Injectable()
@@ -64,7 +73,7 @@ export class PatientsService {
   async insert(
     tx: Tx,
     actor: ClinicScopedActor,
-    input: PatientInput & { externalRef?: string },
+    input: PatientInput & { externalRef?: string; clientId?: string },
     imported = false,
   ) {
     const now = new Date()
@@ -88,6 +97,7 @@ export class PatientsService {
         referredBy: input.referredBy,
         notes: input.notes,
         externalRef: input.externalRef,
+        clientId: input.clientId,
         kvkkConsentAt: input.kvkkConsent ? now : null,
         marketingConsentAt: input.marketingConsent ? now : null,
         createdBy: actor.userId,
@@ -175,14 +185,30 @@ export class PatientsService {
             digits.length >= 4 && digits.length === input.q.replace(/[\s()+-]/g, "").length
               ? digits.replace(/^0/, "")
               : input.q
+          const like = (col: unknown) =>
+            sql`${col} like '%' || app.normalize_search(${term}) || '%'`
+          // An animal is also found by its owner's name or phone (K-045).
           conditions.push(
-            sql`${patients.searchText} like '%' || app.normalize_search(${term}) || '%'`,
+            actor.type === "user" && actor.vertical === "vet"
+              ? or(
+                  like(patients.searchText),
+                  sql`exists (select 1 from ${clients} where ${clients.id} = ${patients.clientId}
+                       and ${like(clients.searchText)})`,
+                )!
+              : like(patients.searchText),
           )
         }
-        if (input.page) {
-          const items = await tx
+        const select = () =>
+          tx
             .select(listColumns)
             .from(patients)
+            .leftJoin(animalProfiles, eq(animalProfiles.patientId, patients.id))
+            .leftJoin(
+              clients,
+              and(eq(clients.clinicId, patients.clinicId), eq(clients.id, patients.clientId)),
+            )
+        if (input.page) {
+          const items = await select()
             .where(and(...conditions))
             .orderBy(desc(patients.id))
             .limit(input.limit)
@@ -195,9 +221,7 @@ export class PatientsService {
           return { items, nextCursor: more ? items.at(-1)!.id : null, total: count!.n }
         }
         if (input.cursor) conditions.push(lt(patients.id, input.cursor))
-        const rows = await tx
-          .select(listColumns)
-          .from(patients)
+        const rows = await select()
           .where(and(...conditions))
           .orderBy(desc(patients.id))
           .limit(input.limit + 1)
@@ -270,7 +294,17 @@ export class PatientsService {
 
   /** Optimistic locking: the client sends the version it edited. */
   update(actor: ClinicScopedActor, id: string, input: UpdatePatientInput) {
-    return this.db.tx(actor, async (tx) => {
+    return this.db.tx(actor, (tx) => this.updateIn(tx, actor, id, input))
+  }
+
+  /** Update inside the caller's transaction (also used for animals, K-045). */
+  async updateIn(
+    tx: Tx,
+    actor: ClinicScopedActor,
+    id: string,
+    input: UpdatePatientInput & { clientId?: string },
+  ) {
+    {
       const { version, kvkkConsent, marketingConsent, nationalId, phone, ...rest } = input
       const now = new Date()
       const [p] = await tx
@@ -302,7 +336,26 @@ export class PatientsService {
         meta: { fields: Object.keys(input).filter((k) => k !== "version") },
       })
       return p
-    })
+    }
+  }
+
+  /**
+   * An animal's last name and phone are copies of its owner's (K-045): search,
+   * reminders and lists keep working without knowing about owners.
+   */
+  async syncOwner(
+    tx: Tx,
+    clientId: string,
+    owner: { firstName: string; lastName: string | null; phoneE164: string | null },
+  ) {
+    await tx
+      .update(patients)
+      .set({
+        lastName: owner.lastName ?? owner.firstName,
+        phoneE164: owner.phoneE164,
+        version: sql`${patients.version} + 1`,
+      })
+      .where(and(eq(patients.clientId, clientId), isNull(patients.deletedAt)))
   }
 
   /** Soft delete; records are purged after the legal retention period (docs/HUKUK.md). */

@@ -92,3 +92,23 @@ Randevu takvimi (hekim/ünit, sürükle-bırak, EXCLUDE çakışma koruması, re
 ## F3 — İletişim · F3.5 — USS/e-Nabız · F4 — Lab/onay/rapor · F5 — Web sitesi · F6 — Kurumsal + SaaS → pilot
 
 Ayrıntı plan dosyasında.
+
+## Tanıtım sitesi + vitrin (K-047, K-048)
+
+- ✅ Vitrin modu: `apps/web` `build:showcase` — API'siz, salt okunur panel, iki sahte klinikten yakalanmış yanıtlar (`pnpm showcase:seed` → `pnpm showcase:capture`), tarih kaydırma, normal build'e girmez.
+- ✅ `apps/site`: statik tanıtım sayfası, hero altında diş/vet anahtarlı gömülü vitrin, özellikler, 4 adım, güvenlik, fiyatsız paketler, SSS.
+- ✅ Site ek bölümü: kendiliğinden oynayan AI asistan sahnesi (Diş/Vet ve Geçiş bölümleri denendi, kaldırıldı).
+- ✅ Site: destek ve bakım bölümü.
+- 💤 Ayrı yazılım şirketi (ajans) sitesi: sektöre özel CRM/yazılım hizmeti, Clinic CRM referans olarak; ad ve alan adı kullanıcıdan.
+- 💤 Site için sonra: çıktılar vitrini (teklif/makbuz/aşı karnesi), telefon görünümü, "Yakında" yol haritası; pilot klinikten sonra gerçek müşteri alıntısı.
+- ⏳ Yayın: alan adı/iletişim bilgileri ve yasal metinler (ACIK_SORULAR #15–17), sonra iki proje (site + vitrin, vet için ikinci host `VET_HOST`) — yayın kullanıcı onayıyla.
+- 💤 Sonra: poster görsellerini build'de otomatik üretmek, sitede özellik kartlarına küçük ekran kesitleri.
+
+## Veteriner dikeyi (K-044) — plan: `~/.claude/plans/veteriner-eklentilerini-planlayal-m-bunu-snoopy-moonbeam.md`
+
+- ✅ **V0 Temel:** `clinics.vertical` + değişmezlik, `@ForVertical` guard, `/auth/me` vertical, kayıtta dikey + vet kataloğu, asistan filtresi, host'a göre marka ve teal tema, dikeye göre menü ve hasta kartı sekmeleri
+- ✅ **V1 Sahip–hayvan (K-045):** `clients`, `animal_profiles`, `patients.client_id` (sahip soyadı/telefonu kopya), Sahipler sayfaları, yeni hasta penceresi (sahip + hayvan), hasta seçici, sahibin birleşik hesabı, Hizmetler sekmesi (hızlı ekle + teklif). Açık kalanlar: sahip kartında işlem geçmişi (audit uç noktası yalnız hasta filtresi biliyor), tahsilatın hayvanlara otomatik dağıtımı, hatırlatma metinlerinde hayvan yerine sahibe hitap (V2 ile)
+- ✅ **V2 Aşılar (K-046):** `vaccine_types`, `vaccinations`, `/vaccinations/due`, `vaccine_due` hatırlatması, aşı karnesi baskısı, panel kartı, Klinik ayarları → Aşılar. Açık kalanlar: vet'te ticari ileti izni hâlâ hayvanın `patients` satırında (sahibe taşınmalı), asistanda aşı araçları (V4), otomatik gönderim (F3 kuyruk)
+- 💤 **V3 Muayene + reçete:** `clinical_visits` (SOAP + vital), kilo grafiği, `prescriptions`, baskılar
+- 💤 **V4 Demo + cila:** vet demo verisi, asistan sistem metni, Super Admin'de dikey sütunu ve filtresi, rapor terimleri, dosya türleri (röntgen/ultrason/fotoğraf)
+- 💤 Sonra: pet shop satışı, yatış/pansiyon, vet içe aktarma, HAYBİS, dişte veli/ödeyen için `clients`

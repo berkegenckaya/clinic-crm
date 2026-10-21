@@ -60,6 +60,20 @@ Hızlı tünel adresi (`*.trycloudflare.com`) tünel her yeniden başladığınd
 
 Yerelde deneme (bilgisayarı dışarı açmadan): `DEMO_NO_TUNNEL=1 DEMO_PROXY_PORT=8091 infra/scripts/demo-server.sh up`.
 
+## Tanıtım sitesi ve vitrin (K-047, K-048)
+
+```
+pnpm showcase:seed                                   # lokal dev DB'de iki sahte klinik (API :4000, DEMO_MODE)
+pnpm showcase:capture                                # → apps/web/lib/showcase/data/*.json
+pnpm --filter @clinic/web build:showcase             # .next-showcase/ (normal .next'e dokunmaz)
+VET_HOST=vet.localhost:3200 pnpm --filter @clinic/web start:showcase
+pnpm --filter @clinic/site build                     # apps/site/out/ (statik)
+```
+
+- Vitrin env: `SITE_ORIGIN` (iframe'e izin verilen site adresi, varsayılan `http://localhost:3100`), `VET_HOST` (vet vitrininin adresi).
+- Site env: `NEXT_PUBLIC_SHOWCASE_URL`, `NEXT_PUBLIC_SHOWCASE_VET_URL`, `NEXT_PUBLIC_WHATSAPP`, `NEXT_PUBLIC_CONTACT_EMAIL`, `NEXT_PUBLIC_DEMO_URL`.
+- Panel ekranları değişince poster görsellerini (`apps/site/public/showcase-*.png`) vitrinin 1440×900 açık tema ekran görüntüsüyle yenileyin.
+
 ## AWS + GitHub ilk kurulum (bir kez)
 
 Ne zaman: ilk pilot klinik gerçek veri girmeye karar verince (K-042). Ön koşullar: `docs/ACIK_SORULAR.md` 1–5 ve 12; `CLOUDFLARE_API_TOKEN` ortamda (Zone → DNS Edit + SSL and Certificates Edit, yalnız bu zone).

@@ -14,6 +14,7 @@ export const MESSAGE_PURPOSES = [
   "no_show",
   "recall",
   "birthday",
+  "vaccine_due",
   "general",
 ] as const
 export type MessagePurpose = (typeof MESSAGE_PURPOSES)[number]
@@ -22,7 +23,7 @@ export const MESSAGE_STATUSES = ["prepared", "queued", "sent", "failed", "cancel
 export type MessageStatus = (typeof MESSAGE_STATUSES)[number]
 
 const PURPOSE_CHECK = (col: unknown) =>
-  sql`${col} in ('appointment_reminder', 'payment_reminder', 'installment_reminder', 'no_show', 'recall', 'birthday', 'general')`
+  sql`${col} in ('appointment_reminder', 'payment_reminder', 'installment_reminder', 'no_show', 'recall', 'birthday', 'vaccine_due', 'general')`
 
 /** Clinic message texts with {placeholders} (K-032). Tenant data. */
 export const messageTemplates = app.table(

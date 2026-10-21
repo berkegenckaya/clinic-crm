@@ -1,3 +1,7 @@
+"use client"
+
+import { PawPrint } from "lucide-react"
+import { useBrand, useVertical } from "@/components/vertical-provider"
 import { cn } from "@/lib/utils"
 
 /** Tooth mark (lucide has no tooth icon); same stroke style as lucide. */
@@ -26,17 +30,24 @@ export function BrandMark({ className }: { className?: string }) {
         className,
       )}
     >
-      <ToothIcon className="size-4.5" />
+      {useVertical() === "vet" ? (
+        <PawPrint className="size-4.5" aria-hidden />
+      ) : (
+        <ToothIcon className="size-4.5" />
+      )}
     </div>
   )
 }
 
-export function Brand({ subtitle }: { subtitle?: string }) {
+/** `tagline`: the product line under the name ("Diş kliniği yönetimi"). */
+export function Brand({ subtitle, tagline }: { subtitle?: string; tagline?: boolean }) {
+  const brand = useBrand()
+  subtitle ??= tagline ? brand.tagline : undefined
   return (
     <div className="flex items-center gap-2.5">
       <BrandMark />
       <div className="grid leading-tight">
-        <span className="truncate font-semibold tracking-tight">Clinic CRM</span>
+        <span className="truncate font-semibold tracking-tight">{brand.name}</span>
         {subtitle ? <span className="truncate text-xs opacity-70">{subtitle}</span> : null}
       </div>
     </div>

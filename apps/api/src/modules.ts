@@ -64,6 +64,10 @@ import { SmsController } from "./messaging/sms/sms.controller.js"
 import { SmsService } from "./messaging/sms/sms.service.js"
 import { RealtimeController } from "./realtime/realtime.controller.js"
 import { RealtimeService } from "./realtime/realtime.service.js"
+import { AnimalsService } from "./veterinary/animals.service.js"
+import { ClientsService } from "./veterinary/clients.service.js"
+import { VaccinationsService } from "./veterinary/vaccinations.service.js"
+import { VeterinaryController } from "./veterinary/veterinary.controller.js"
 
 /** Infrastructure every module may use. */
 @Global()
@@ -180,6 +184,15 @@ class NotificationsModule {}
 })
 class ReportsModule {}
 
+/** Owners, animals (K-045) and vaccinations (K-046) of veterinary clinics. */
+@Module({
+  imports: [PatientsModule, FinanceModule, ClinicalModule],
+  controllers: [VeterinaryController],
+  providers: [ClientsService, AnimalsService, VaccinationsService],
+  exports: [ClientsService, AnimalsService, VaccinationsService],
+})
+class VeterinaryModule {}
+
 @Module({
   imports: [FinanceModule],
   controllers: [MessagingController, SmsController],
@@ -239,6 +252,7 @@ export class AppModule {
         ReportsModule,
         InventoryModule,
         MessagingModule,
+        VeterinaryModule,
         AssistantModule,
         RealtimeModule,
         PlatformModule,

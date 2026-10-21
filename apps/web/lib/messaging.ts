@@ -23,6 +23,7 @@ export const AUDIENCE_LABELS: Record<MessageAudience, { label: string; permissio
   no_show: { label: "Gelmeyenler", permission: "appointments.read" },
   recall: { label: "Kontrol zamanı", permission: "patients.read" },
   birthdays: { label: "Doğum günleri", permission: "patients.read" },
+  vaccines: { label: "Aşı zamanı", permission: "clinical.read" },
 }
 
 export const AUDIENCE_HINTS: Record<MessageAudience, string> = {
@@ -32,6 +33,8 @@ export const AUDIENCE_HINTS: Record<MessageAudience, string> = {
   no_show: "Son 14 günde randevusuna gelmeyen ve yeni randevu almamış hastalar.",
   recall: "Son ziyareti 6 aydan eski, ileri tarihli randevusu olmayan hastalar.",
   birthdays: "Bugün ve önümüzdeki 7 gün doğum günü olanlar.",
+  vaccines:
+    "Sonraki dozu yaklaşan (Klinik ayarları → Aşılar'daki gün sayısı kadar önce) ya da 60 güne kadar geciken aşılar.",
 }
 
 export const PURPOSE_LABELS: Record<MessagePurpose, string> = {
@@ -41,6 +44,7 @@ export const PURPOSE_LABELS: Record<MessagePurpose, string> = {
   no_show: "Gelmeyen hasta",
   recall: "Kontrol çağrısı",
   birthday: "Doğum günü",
+  vaccine_due: "Aşı zamanı",
   general: "Genel",
 }
 
@@ -63,6 +67,8 @@ export const SAMPLE_VARS: MessageVars = {
   saat: "10:30",
   hekim: "Dr. Mehmet Kaya",
   tutar: "1.250,00 TL",
+  hayvan: "Pamuk",
+  asi: "Kuduz",
 }
 
 export function useTemplates() {

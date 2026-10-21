@@ -1,7 +1,7 @@
 import { Inject, Injectable, type CanActivate, type ExecutionContext } from "@nestjs/common"
 import { Reflector } from "@nestjs/core"
 import type { FastifyRequest } from "fastify"
-import { hasPermission, type Permission } from "@clinic/contracts"
+import { hasPermission, type ClinicVertical, type Permission } from "@clinic/contracts"
 import { anonymous, type Actor, type ClinicActor } from "../common/actor.js"
 import {
   ALLOW_WITHOUT_MFA,
@@ -9,6 +9,7 @@ import {
   PERMISSION,
   PLATFORM,
   PUBLIC,
+  VERTICAL,
 } from "../common/decorators.js"
 import { forbidden, unauthorized } from "../common/errors.js"
 import { ENV, mfaRequiredFor, type Env } from "../config/env.js"
@@ -96,6 +97,7 @@ export class AuthGuard implements CanActivate {
         actor.membershipId = m.membershipId
         actor.role = m.role
         actor.ownPatientsOnly = m.ownPatientsOnly
+        actor.vertical = m.clinicVertical
         clinicStatus = m.clinicStatus
       }
     }
@@ -114,6 +116,9 @@ export class AuthGuard implements CanActivate {
     if (clinicStatus === "suspended" || clinicStatus === "cancelled")
       throw forbidden("CLINIC_SUSPENDED")
     if (!hasPermission(actor.role, permission)) throw forbidden("PERMISSION_DENIED")
+    // Clinical module of another kind of practice (K-044).
+    const vertical = meta<ClinicVertical>(VERTICAL)
+    if (vertical && actor.vertical !== vertical) throw forbidden("VERTICAL_MISMATCH")
     // Module switched off by the platform for this clinic (K-034).
     if (await this.accounts.permissionBlocked(actor.clinicId, permission))
       throw forbidden("FEATURE_DISABLED")

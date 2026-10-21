@@ -67,6 +67,7 @@ import {
 } from "@/lib/clinical"
 import { formatDate } from "@/lib/format"
 import { cn } from "@/lib/utils"
+import { useVertical } from "@/components/vertical-provider"
 
 export type PlanActions = {
   setStatus: (plan: TreatmentPlan, status: PlanStatus) => void
@@ -97,6 +98,9 @@ function Amount({ item }: { item: PlanItem }) {
   )
 }
 
+/** Who accepts and pays: the patient, or the animal's owner (K-045). */
+const usePayer = () => (useVertical() === "vet" ? "Sahibi" : "Hasta")
+
 function PriceEditor({
   item,
   onSave,
@@ -104,6 +108,7 @@ function PriceEditor({
   item: PlanItem
   onSave: (v: { price: number; discount: number }) => void
 }) {
+  const payer = usePayer()
   const [open, setOpen] = useState(false)
   const [price, setPrice] = useState("")
   const [discount, setDiscount] = useState("")
@@ -163,7 +168,9 @@ function PriceEditor({
             />
           </div>
           {valid && d ? (
-            <p className="text-xs text-muted-foreground">Hasta öder: {formatMoney(p - d)}</p>
+            <p className="text-xs text-muted-foreground">
+              {payer} öder: {formatMoney(p - d)}
+            </p>
           ) : null}
           <Button type="submit" size="sm" disabled={!valid}>
             Kaydet
@@ -186,6 +193,7 @@ function DiscountDialog({
   onOpenChange: (o: boolean) => void
   onApply: (input: PlanDiscountInput) => Promise<boolean>
 }) {
+  const payer = usePayer()
   const [type, setType] = useState<"percent" | "amount">("percent")
   const [value, setValue] = useState("")
   const planned = plan.items.filter((i) => i.status === "planned")
@@ -250,7 +258,7 @@ function DiscountDialog({
             <dd className="text-right tabular-nums">{formatMoney(base)}</dd>
             <dt className="text-muted-foreground">İndirim</dt>
             <dd className="text-right tabular-nums">{valid ? `−${formatMoney(amount)}` : "—"}</dd>
-            <dt className="font-medium">Hasta öder</dt>
+            <dt className="font-medium">{payer} öder</dt>
             <dd className="text-right font-medium tabular-nums">
               {valid ? formatMoney(base - amount) : "—"}
             </dd>
@@ -288,6 +296,9 @@ export function PlanCard({
   const hasDone = live.some((i) => i.status === "done")
   const editable = canWrite && plan.status !== "rejected"
   const [discounting, setDiscounting] = useState(false)
+  // Vet services have no tooth or jaw (K-045).
+  const dental = useVertical() === "dental"
+  const payer = usePayer()
 
   return (
     <Card className={cn(plan.status === "rejected" && "opacity-70")}>
@@ -320,7 +331,7 @@ export function PlanCard({
           </Button>
           {canWrite && plan.status === "draft" ? (
             <Button size="sm" onClick={() => actions.setStatus(plan, "approved")}>
-              <Check /> Hasta kabul etti
+              <Check /> {payer} kabul etti
             </Button>
           ) : null}
           {canWrite ? (
@@ -344,7 +355,7 @@ export function PlanCard({
                 ) : null}
                 {plan.status === "draft" ? (
                   <DropdownMenuItem onSelect={() => actions.setStatus(plan, "rejected")}>
-                    <X /> Hasta kabul etmedi
+                    <X /> {payer} kabul etmedi
                   </DropdownMenuItem>
                 ) : null}
                 {plan.status !== "draft" ? (
@@ -373,8 +384,8 @@ export function PlanCard({
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="w-28">Diş / bölge</TableHead>
-                <TableHead>Tedavi</TableHead>
+                {dental ? <TableHead className="w-28">Diş / bölge</TableHead> : null}
+                <TableHead>{dental ? "Tedavi" : "Hizmet"}</TableHead>
                 <TableHead className="text-right">Fiyat</TableHead>
                 <TableHead className="w-24">Durum</TableHead>
                 {editable ? <TableHead className="w-20" /> : null}
@@ -386,7 +397,9 @@ export function PlanCard({
                   key={i.id}
                   className={cn(i.status === "cancelled" && "text-muted-foreground line-through")}
                 >
-                  <TableCell className="font-medium tabular-nums">{itemLocation(i)}</TableCell>
+                  {dental ? (
+                    <TableCell className="font-medium tabular-nums">{itemLocation(i)}</TableCell>
+                  ) : null}
                   <TableCell className="whitespace-normal">{i.name}</TableCell>
                   <TableCell className="text-right">
                     {editable && i.status === "planned" ? (
@@ -463,7 +476,7 @@ export function PlanCard({
             </TableBody>
             <TableFooter>
               <TableRow>
-                <TableCell colSpan={2}>
+                <TableCell colSpan={dental ? 2 : 1}>
                   Toplam
                   {hasDone || discount ? (
                     <span className="ml-2 font-normal text-muted-foreground">
@@ -485,12 +498,16 @@ export function PlanCard({
           </Table>
         ) : (
           <p className="text-sm text-muted-foreground">
-            Henüz tedavi yok. Şemadan diş seçip “Tedavi ekle” ile başlayın.
+            {dental
+              ? "Henüz tedavi yok. Şemadan diş seçip “Tedavi ekle” ile başlayın."
+              : "Henüz hizmet yok. Aşağıdan teklife hizmet ekleyin."}
           </p>
         )}
         {onBook ? (
           <div className="mt-3 flex flex-wrap items-center gap-2 rounded-md border border-chart-3/40 bg-chart-3/10 px-3 py-2 text-sm">
-            <span className="mr-auto">Hasta planı kabul etti ama ileri tarihli randevusu yok.</span>
+            <span className="mr-auto">
+              {payer} planı kabul etti ama ileri tarihli randevusu yok.
+            </span>
             <Button size="sm" variant="outline" onClick={onBook}>
               <CalendarPlus /> Randevu ver
             </Button>

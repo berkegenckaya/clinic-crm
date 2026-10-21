@@ -20,14 +20,18 @@ import {
 } from "@/components/ui/sidebar"
 import { CLINIC_NAV, MAIN_NAV, type NavItem } from "@/lib/nav"
 import type { Me } from "@/lib/types"
+import { useVertical } from "@/components/vertical-provider"
 import { ClinicSwitcher } from "./clinic-switcher"
 import { NavUser } from "./nav-user"
 
 function NavGroup({ label, items, me }: { label?: string; items: NavItem[]; me: Me }) {
   const pathname = usePathname()
   const { setOpenMobile } = useSidebar()
+  const vertical = useVertical()
   const visible = items.filter(
-    (i) => !i.permission || [i.permission].flat().some((p) => me.permissions.includes(p)),
+    (i) =>
+      (!i.permission || [i.permission].flat().some((p) => me.permissions.includes(p))) &&
+      (!i.verticals || i.verticals.includes(vertical)),
   )
   if (!visible.length) return null
 

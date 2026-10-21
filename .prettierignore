@@ -3,6 +3,10 @@ pnpm-lock.yaml
 **/.next/
 packages/db/drizzle/
 packages/contracts/openapi.json
-apps/web/next-env.d.ts
+apps/*/next-env.d.ts
 # ERB conditional (Kamal), not plain YAML
 infra/kamal/web.yml
+**/.next-showcase/
+**/out/
+# captured fake API responses (pnpm showcase:capture), kept minified
+apps/web/lib/showcase/data/

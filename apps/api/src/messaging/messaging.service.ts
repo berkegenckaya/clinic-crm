@@ -2,8 +2,9 @@ import { Injectable } from "@nestjs/common"
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm"
 import {
   AUDIENCE_PURPOSE,
+  AUDIENCE_VERTICALS,
   COMMERCIAL_PURPOSES,
-  DEFAULT_MESSAGE_TEMPLATES,
+  defaultTemplatesFor,
   hasPermission,
   messageLink,
   type AudienceRow,
@@ -20,7 +21,7 @@ import {
   type UpdateMessageInput,
   type UpdateMessageTemplateInput,
 } from "@clinic/contracts"
-import { clinics, messages, messageTemplates, patients } from "@clinic/db"
+import { clients, clinics, messages, messageTemplates, patients } from "@clinic/db"
 import type { ClinicScopedActor } from "../common/actor.js"
 import { badRequest, forbidden, notFound } from "../common/errors.js"
 import { AuditService } from "../audit/audit.service.js"
@@ -37,6 +38,7 @@ const AUDIENCE_PERMISSION: Record<MessageAudience, Permission> = {
   no_show: "appointments.read",
   recall: "patients.read",
   birthdays: "patients.read",
+  vaccines: "clinical.read",
 }
 /** Without a related record, a patient counts as messaged for this long (days). */
 const DEDUPE_DAYS: Record<MessagePurpose, number> = {
@@ -46,6 +48,7 @@ const DEDUPE_DAYS: Record<MessagePurpose, number> = {
   no_show: 14,
   recall: 60,
   birthday: 30,
+  vaccine_due: 14,
   general: 1,
 }
 /** Recall: last visit at least this long ago, but not older than three years. */
@@ -53,6 +56,9 @@ const RECALL_DAYS = 180
 const NO_SHOW_DAYS = 14
 const BIRTHDAY_DAYS = 7
 const INSTALLMENT_DUE_DAYS = 3
+/** Vaccines (K-046): listed from N days before the due date (clinic setting) until 60 days late. */
+const VACCINE_REMINDER_DAYS = 7
+const VACCINE_LATE_DAYS = 60
 const MAX_ROWS = 300
 
 type Patient = { id: string; fileNo: number; firstName: string; lastName: string }
@@ -94,10 +100,17 @@ export class MessagingService {
   templates(actor: ClinicScopedActor): Promise<MessageTemplate[]> {
     return this.db.tx(actor, async (tx) => {
       let rows = await this.templateRows(tx)
-      if (!rows.length) {
+      const defaults = defaultTemplatesFor(actor.vertical ?? "dental")
+      // Vet clinics opened before vaccine reminders (K-046) get that text too.
+      const missing = rows.length
+        ? defaults.filter(
+            (t) => t.purpose === "vaccine_due" && !rows.some((r) => r.purpose === t.purpose),
+          )
+        : defaults
+      if (missing.length) {
         await tx
           .insert(messageTemplates)
-          .values(DEFAULT_MESSAGE_TEMPLATES.map((t) => ({ ...t, clinicId: actor.clinicId })))
+          .values(missing.map((t) => ({ ...t, clinicId: actor.clinicId })))
         rows = await this.templateRows(tx)
       }
       return rows
@@ -159,8 +172,10 @@ export class MessagingService {
     audience: MessageAudience,
   ): Promise<MessageAudienceResult> {
     if (!hasPermission(actor.role, AUDIENCE_PERMISSION[audience])) throw forbidden()
+    const verticals = AUDIENCE_VERTICALS[audience]
+    if (verticals && !verticals.includes(actor.vertical ?? "dental")) throw forbidden()
     const purpose = AUDIENCE_PURPOSE[audience]
-    const { clinicName, tz } = await this.db.tx(actor, (tx) => this.clinic(tx, actor))
+    const { clinicName, tz, settings } = await this.db.tx(actor, (tx) => this.clinic(tx, actor))
     const base = { klinik: clinicName }
     let rows: Omit<AudienceRow, "lastMessageAt" | "consent">[] = []
 
@@ -195,7 +210,9 @@ export class MessagingService {
           },
         }))
     } else {
-      rows = await this.db.tx(actor, (tx) => this.patientAudience(tx, audience, tz, base))
+      rows = await this.db.tx(actor, (tx) =>
+        this.patientAudience(tx, audience, tz, base, settings.vaccineReminderDays),
+      )
     }
 
     rows = rows.slice(0, MAX_ROWS)
@@ -226,11 +243,25 @@ export class MessagingService {
               group by patient_id, related_id`)
           ).rows
         : []
+      const owners = actor.vertical === "vet" ? await this.owners(tx, ids) : null
       return {
         audience,
         purpose,
         commercial,
         rows: rows.map((r) => {
+          const owner = owners?.get(r.patient.id)
+          // Vet texts speak to the owner about the animal (K-046).
+          if (owners)
+            r = {
+              ...r,
+              owner: owner?.name ?? null,
+              vars: {
+                ...r.vars,
+                hayvan: r.patient.firstName,
+                ad: owner?.firstName ?? r.vars.ad,
+                soyad: owner ? owner.lastName : r.vars.soyad,
+              },
+            }
           const hit = sent.find(
             (s) =>
               s.patient_id === r.patient.id &&
@@ -377,10 +408,38 @@ export class MessagingService {
 
   private async clinic(tx: Tx, actor: ClinicScopedActor) {
     const [c] = await tx
-      .select({ name: clinics.name, tz: clinics.timezone })
+      .select({ name: clinics.name, tz: clinics.timezone, settings: clinics.settings })
       .from(clinics)
       .where(eq(clinics.id, actor.clinicId))
-    return { clinicName: c!.name, tz: c!.tz }
+    return { clinicName: c!.name, tz: c!.tz, settings: c!.settings }
+  }
+
+  /** Owner of each animal; an organisation's name goes to {ad} with an empty {soyad}. */
+  private async owners(tx: Tx, patientIds: string[]) {
+    if (!patientIds.length)
+      return new Map<string, { name: string; firstName: string; lastName: string }>()
+    const rows = await tx
+      .select({
+        patientId: patients.id,
+        kind: clients.kind,
+        firstName: clients.firstName,
+        lastName: clients.lastName,
+      })
+      .from(patients)
+      .innerJoin(
+        clients,
+        and(eq(clients.clinicId, patients.clinicId), eq(clients.id, patients.clientId)),
+      )
+      .where(inArray(patients.id, patientIds))
+    return new Map(
+      rows.map((r) => {
+        const lastName = r.kind === "organization" ? "" : (r.lastName ?? "")
+        return [
+          r.patientId,
+          { name: `${r.firstName} ${lastName}`.trim(), firstName: r.firstName, lastName },
+        ]
+      }),
+    )
   }
 
   /** Lists that come from appointments and patients. */
@@ -389,6 +448,7 @@ export class MessagingService {
     audience: Exclude<MessageAudience, "debtors" | "installments">,
     tz: string,
     base: { klinik: string },
+    vaccineReminderDays = VACCINE_REMINDER_DAYS,
   ): Promise<Omit<AudienceRow, "lastMessageAt" | "consent">[]> {
     const day = today(tz)
     const person = (r: Record<string, unknown>) => ({
@@ -441,6 +501,33 @@ export class MessagingService {
             saat: t,
             hekim: (x.doctor as string | null) ?? "",
           },
+        }
+      })
+    }
+
+    if (audience === "vaccines") {
+      // Open due dates only: a later dose closes the earlier one (K-046).
+      const r = await tx.execute<Record<string, unknown>>(sql`
+        select v.id, v.name, v.next_due_on::text as due, (v.next_due_on - ${day}::date)::int as left_days,
+               v.patient_id, p.file_no, p.first_name, p.last_name, p.phone_e164
+        from app.vaccinations v
+        join app.patients p on p.id = v.patient_id and p.deleted_at is null
+        left join app.animal_profiles a on a.patient_id = p.id
+        where v.next_due_on is not null and v.superseded_by is null and a.deceased_at is null
+          and v.next_due_on between ${addDays(day, -VACCINE_LATE_DAYS)}::date
+                                and ${addDays(day, vaccineReminderDays)}::date
+        order by v.next_due_on, p.first_name
+        limit ${MAX_ROWS}`)
+      return r.rows.map((x) => {
+        const left = Number(x.left_days)
+        const due = x.due as string
+        return {
+          ...person(x),
+          relatedId: x.id as string,
+          detail: `${x.name as string} · ${
+            left < 0 ? `${-left} gün gecikti` : left === 0 ? "bugün" : longDate(due)
+          }`,
+          vars: { ...names(x), tarih: longDate(due), asi: x.name as string },
         }
       })
     }

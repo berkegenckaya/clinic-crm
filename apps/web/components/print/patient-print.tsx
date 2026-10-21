@@ -1,9 +1,11 @@
 "use client"
 
 import { useQuery } from "@tanstack/react-query"
+import type { Vaccination } from "@clinic/contracts"
 import { useParams, useSearchParams } from "next/navigation"
 import { useEffect, useRef, useState } from "react"
 import { AnamnesisSummary, useAnamnesis } from "@/components/anamnesis/patient-anamnesis"
+import { useVertical } from "@/components/vertical-provider"
 import { Odontogram } from "@/components/odontogram"
 import { Spinner } from "@/components/ui/spinner"
 import { useMe } from "@/hooks/use-me"
@@ -22,29 +24,33 @@ import {
   type TreatmentPlan,
 } from "@/lib/clinical"
 import { errorMessage } from "@/lib/errors"
+import { AnimalIdentity, VaccineCardDoc } from "./vaccine-card"
 import { formatDate, formatDateTime, formatPhone, GENDER_LABELS } from "@/lib/format"
-import type { Appointment, Branch, Clinic, Patient } from "@/lib/types"
+import type { AnimalInfo, Appointment, Branch, Clinic, Patient } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
-type Doc = "plan" | "history" | "file"
+type Doc = "plan" | "history" | "file" | "vaccines"
+const DOCS = ["plan", "history", "file", "vaccines"] as const
 const TITLES: Record<Doc, string> = {
   plan: "Tedavi Planı ve Fiyat Teklifi",
   history: "Yapılan Tedaviler",
   file: "Hasta Dosyası",
+  vaccines: "Aşı Karnesi",
 }
 const EXPORT_KIND = {
   plan: "treatment_plan",
   history: "treatment_history",
   file: "patient_file",
+  vaccines: "vaccine_card",
 } as const
 
 const qs = (o: Record<string, string>) => `?${new URLSearchParams(o)}`
 
-/** `/print/patients/:id?doc=plan&plan=…|history|file` (K-022). */
+/** `/print/patients/:id?doc=plan&plan=…|history|file|vaccines` (K-022, K-046). */
 export function PatientPrint() {
   const { id } = useParams<{ id: string }>()
   const search = useSearchParams()
-  const doc = (["plan", "history", "file"] as const).find((d) => d === search.get("doc")) ?? "file"
+  const doc = DOCS.find((d) => d === search.get("doc")) ?? "file"
   const planId = search.get("plan")
   const me = useMe().data!
 
@@ -57,15 +63,29 @@ export function PatientPrint() {
     queryKey: ["branches"],
     queryFn: () => api.get<Branch[]>("/branches"),
   })
+  // Vet clinics have no mouth chart (K-044).
+  const dental = useVertical() === "dental"
   const findings = useQuery({
     queryKey: ["clinical", id, "findings"],
-    queryFn: () => api.get<Finding[]>(`/patients/${id}/findings`),
+    queryFn: () => (dental ? api.get<Finding[]>(`/patients/${id}/findings`) : []),
   })
   const plans = useQuery({
     queryKey: ["clinical", id, "plans"],
     queryFn: () => api.get<TreatmentPlan[]>(`/patients/${id}/treatment-plans`),
   })
   const anamnesis = useAnamnesis(id, doc === "file")
+  // Aşı karnesi (vet, K-046).
+  const vaccines = doc === "vaccines"
+  const animal = useQuery({
+    queryKey: ["patients", "animal", id],
+    queryFn: () => api.get<AnimalInfo>(`/patients/${id}/animal`),
+    enabled: vaccines,
+  })
+  const vaccinations = useQuery({
+    queryKey: ["vaccinations", id],
+    queryFn: () => api.get<Vaccination[]>(`/patients/${id}/vaccinations`),
+    enabled: vaccines,
+  })
   const [range] = useState(() => {
     const now = new Date()
     return {
@@ -79,7 +99,14 @@ export function PatientPrint() {
     enabled: doc === "file" && me.permissions.includes("appointments.read"),
   })
 
-  const queries = [patient, clinic, plans, findings, ...(doc === "file" ? [anamnesis] : [])]
+  const queries = [
+    patient,
+    clinic,
+    plans,
+    findings,
+    ...(doc === "file" && dental ? [anamnesis] : []),
+    ...(vaccines ? [animal, vaccinations] : []),
+  ]
   const error = queries.find((q) => q.isError)?.error
   const ready = queries.every((q) => q.isSuccess)
   const plan = plans.data?.find((p) => p.id === planId)
@@ -130,7 +157,8 @@ export function PatientPrint() {
         </div>
       </header>
 
-      <dl className="grid grid-cols-3 gap-4">
+      {vaccines ? <AnimalIdentity patient={p} animal={animal.data!} /> : null}
+      <dl className={cn("grid grid-cols-3 gap-4", vaccines && "hidden")}>
         <Info label="Hasta">
           {p.firstName} {p.lastName}
         </Info>
@@ -147,6 +175,7 @@ export function PatientPrint() {
 
       {doc === "plan" ? <PlanDoc plan={plan!} findings={findings.data!} /> : null}
       {doc === "history" ? <HistoryTable plans={plans.data!} /> : null}
+      {vaccines ? <VaccineCardDoc vaccinations={vaccinations.data!} /> : null}
       {doc === "file" ? (
         <FileDoc
           patient={p}
@@ -238,6 +267,7 @@ export function Table({
 const isPrimary = (t: number | null) => t !== null && t >= 50
 
 function Chart({ findings, items }: { findings: Finding[]; items: PlanItem[] }) {
+  if (useVertical() === "vet") return null
   const primary = [...findings.map((f) => f.tooth), ...items.map((i) => i.tooth)].some(isPrimary)
   const props = {
     findings,
@@ -257,32 +287,42 @@ function Chart({ findings, items }: { findings: Finding[]; items: PlanItem[] }) 
 const sum = (items: PlanItem[]) => items.reduce((s, i) => s + itemNet(i), 0)
 
 function PlanDoc({ plan, findings }: { plan: TreatmentPlan; findings: Finding[] }) {
+  // Vet offers (K-045): no mouth chart, no tooth column, the owner signs.
+  const dental = useVertical() === "dental"
   const items = plan.items.filter((i) => i.status !== "cancelled")
   const done = items.filter((i) => i.status === "done")
   const total = sum(items)
   const discount = items.reduce((s, i) => s + i.discount, 0)
+  const lead = dental ? ["", ""] : [""]
   return (
     <>
-      <Section title="Diş şeması">
-        <Chart findings={findings} items={items} />
-      </Section>
-      <Section title="Tedaviler">
+      {dental ? (
+        <Section title="Diş şeması">
+          <Chart findings={findings} items={items} />
+        </Section>
+      ) : null}
+      <Section title={dental ? "Tedaviler" : "Hizmetler"}>
         <Table
-          head={["Diş / bölge", "Tedavi", "Durum", "Tutar"]}
-          align={[3]}
+          head={[
+            ...(dental ? ["Diş / bölge"] : []),
+            dental ? "Tedavi" : "Hizmet",
+            "Durum",
+            "Tutar",
+          ]}
+          align={[dental ? 3 : 2]}
           rows={items.map((i) => [
-            itemLocation(i),
+            ...(dental ? [itemLocation(i)] : []),
             i.name,
             ITEM_STATUS_LABELS[i.status],
             formatMoney(itemNet(i)),
           ])}
           foot={[
-            ...(discount ? [["", "", "İndirim", `−${formatMoney(discount)}`]] : []),
-            ["", "", "Toplam", formatMoney(total)],
+            ...(discount ? [[...lead, "İndirim", `−${formatMoney(discount)}`]] : []),
+            [...lead, "Toplam", formatMoney(total)],
             ...(done.length
               ? [
-                  ["", "", "Yapılan", formatMoney(sum(done))],
-                  ["", "", "Kalan", formatMoney(total - sum(done))],
+                  [...lead, "Yapılan", formatMoney(sum(done))],
+                  [...lead, "Kalan", formatMoney(total - sum(done))],
                 ]
               : []),
           ]}
@@ -291,11 +331,15 @@ function PlanDoc({ plan, findings }: { plan: TreatmentPlan; findings: Finding[] 
       </Section>
       <section className="grid gap-8 break-inside-avoid">
         <p className="text-xs text-muted-foreground">
-          Yukarıdaki tedavi planı, tedavinin seçenekleri, olası riskleri ve ücretleri hakkında
-          bilgilendirildim. Planı okudum ve kabul ediyorum.
+          {dental
+            ? "Yukarıdaki tedavi planı, tedavinin seçenekleri, olası riskleri ve ücretleri hakkında bilgilendirildim. Planı okudum ve kabul ediyorum."
+            : "Yukarıdaki hizmetler, olası riskleri ve ücretleri hakkında bilgilendirildim. Teklifi okudum ve kabul ediyorum."}
         </p>
         <div className="grid grid-cols-2 gap-10">
-          {["Hasta / veli adı, imza", "Hekim, kaşe, imza"].map((l) => (
+          {(dental
+            ? ["Hasta / veli adı, imza", "Hekim, kaşe, imza"]
+            : ["Hayvan sahibi adı, imza", "Veteriner hekim, kaşe, imza"]
+          ).map((l) => (
             <div key={l} className="grid gap-12">
               <span className="text-xs text-muted-foreground">{l}</span>
               <span className="border-b" />

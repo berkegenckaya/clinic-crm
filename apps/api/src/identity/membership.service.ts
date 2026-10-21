@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common"
 import { and, eq } from "drizzle-orm"
-import { type ClinicRole } from "@clinic/contracts"
+import { type ClinicRole, type ClinicVertical } from "@clinic/contracts"
 import { clinics, memberships } from "@clinic/db"
 import { userContext } from "../common/actor.js"
 import { TtlCache } from "../common/ttl-cache.js"
@@ -11,6 +11,7 @@ export type MembershipContext = {
   role: ClinicRole
   branchIds: string[]
   clinicStatus: string
+  clinicVertical: ClinicVertical
   /** Doctor in a clinic whose setting limits doctors to their own patients (K-037). */
   ownPatientsOnly: boolean
 }
@@ -41,6 +42,7 @@ export class MembershipService {
           branchIds: memberships.branchIds,
           isActive: memberships.isActive,
           clinicStatus: clinics.status,
+          clinicVertical: clinics.vertical,
           settings: clinics.settings,
         })
         .from(memberships)
@@ -52,6 +54,7 @@ export class MembershipService {
         role: row.role,
         branchIds: row.branchIds,
         clinicStatus: row.clinicStatus,
+        clinicVertical: row.clinicVertical,
         ownPatientsOnly: row.role === "doctor" && row.settings.doctorPatientScope === "own",
       }
     })

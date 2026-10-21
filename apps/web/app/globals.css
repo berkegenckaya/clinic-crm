@@ -8,6 +8,7 @@
  *  - tw-animate-css + shadcn/tailwind.css: animations and data-state variants
  *    the shadcn components rely on.
  *  - --font-heading in @theme inline: used by shadcn card/dialog titles.
+ *  - Veterinary colour set ([data-vertical="vet"], K-044), chosen by the owner.
  */
 @import "tailwindcss";
 @import "tw-animate-css";
@@ -121,6 +122,76 @@
   --shadow-lg: 0px 8px 24px 0px hsl(0 0% 0% / 0.4), 0px 4px 6px -1px hsl(0 0% 0% / 0.4);
   --shadow-xl: 0px 8px 24px 0px hsl(0 0% 0% / 0.4), 0px 8px 10px -1px hsl(0 0% 0% / 0.4);
   --shadow-2xl: 0px 8px 24px 0px hsl(0 0% 0% / 1);
+}
+
+/*
+ * Veterinary brand (K-044): teal/green instead of the dental blue. Only colours
+ * change; radii, shadows and fonts are shared. Set by <html data-vertical>.
+ */
+:root[data-vertical="vet"] {
+  --background: #f7faf9;
+  --foreground: #0d1f1a;
+  --card: #ffffff;
+  --card-foreground: #0d1f1a;
+  --popover: #ffffff;
+  --popover-foreground: #0d1f1a;
+  --primary: #0f9f7a;
+  --primary-foreground: #ffffff;
+  --secondary: #e1efe9;
+  --secondary-foreground: #0d1f1a;
+  --muted: #f0f6f3;
+  --muted-foreground: #5f7570;
+  --accent: #e3f6ef;
+  --accent-foreground: #0b6b52;
+  --border: #dce8e3;
+  --input: #dce8e3;
+  --ring: #0f9f7a;
+  --chart-1: #0f9f7a;
+  --chart-2: #0da2e7;
+  --chart-3: #f49d25;
+  --chart-4: #ef4343;
+  --chart-5: #5f7570;
+  --sidebar: #0b2a22;
+  --sidebar-foreground: #f3faf7;
+  --sidebar-primary: #12b287;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #123a30;
+  --sidebar-accent-foreground: #f3faf7;
+  --sidebar-border: #0f3329;
+  --sidebar-ring: #12b287;
+}
+
+:root.dark[data-vertical="vet"] {
+  --background: #04100c;
+  --foreground: #f3faf7;
+  --card: #0a1914;
+  --card-foreground: #f3faf7;
+  --popover: #08140f;
+  --popover-foreground: #f3faf7;
+  --primary: #12b287;
+  --primary-foreground: #ffffff;
+  --secondary: #0f231c;
+  --secondary-foreground: #f3faf7;
+  --muted: #0d1f19;
+  --muted-foreground: #8fa8a0;
+  --accent: #063a2b;
+  --accent-foreground: #3fd1a6;
+  --border: #12302a;
+  --input: #12302a;
+  --ring: #12b287;
+  --chart-1: #12b287;
+  --chart-2: #0da2e7;
+  --chart-3: #f2930d;
+  --chart-4: #a52727;
+  --chart-5: #8fa8a0;
+  --sidebar: #06120e;
+  --sidebar-foreground: #f3faf7;
+  --sidebar-primary: #12b287;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #0f231c;
+  --sidebar-accent-foreground: #f3faf7;
+  --sidebar-border: #12302a;
+  --sidebar-ring: #12b287;
 }
 
 @theme inline {

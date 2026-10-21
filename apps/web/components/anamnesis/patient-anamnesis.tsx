@@ -41,18 +41,21 @@ import {
 import { errorMessage } from "@/lib/errors"
 import { formatDateTime } from "@/lib/format"
 import type { AnamnesisRecord } from "@/lib/types"
+import { useVertical } from "@/components/vertical-provider"
 import { cn } from "@/lib/utils"
 
 export const anamnesisKey = (patientId: string) => ["anamnesis", patientId]
 
+/** Never asked in vet clinics: the form is dental (K-044); the query stays pending. */
 export function useAnamnesis(patientId: string, enabled = true) {
+  const dental = useVertical() === "dental"
   return useQuery({
     queryKey: anamnesisKey(patientId),
     queryFn: () =>
       api
         .get<{ current: AnamnesisRecord | null }>(`/patients/${patientId}/anamnesis`)
         .then((r) => r.current),
-    enabled,
+    enabled: enabled && dental,
   })
 }
 

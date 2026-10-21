@@ -18,6 +18,61 @@ import { app, bytea, createdAt, id, tstz, updatedAt } from "./_common.js"
 import { clinics, memberships } from "./tenancy.js"
 import { users } from "./identity.js"
 
+export const CLIENT_KINDS = ["person", "organization"] as const
+export type ClientKind = (typeof CLIENT_KINDS)[number]
+
+/**
+ * Animal owners in veterinary clinics (K-045): a person, or an organisation
+ * such as a shelter or municipality. Core table so it can later serve as the
+ * guardian / payer of a dental patient too.
+ */
+export const clients = app.table(
+  "clients",
+  {
+    id: id(),
+    clinicId: uuid("clinic_id")
+      .notNull()
+      .references(() => clinics.id, { onDelete: "cascade" }),
+    /** Per-clinic number from clinic_counters('client_file_no'). */
+    fileNo: bigint("file_no", { mode: "number" }).notNull(),
+    kind: text("kind").$type<ClientKind>().notNull().default("person"),
+    /** Organisation name when kind = organization. */
+    firstName: text("first_name").notNull(),
+    lastName: text("last_name"),
+    phoneE164: text("phone_e164"),
+    email: text("email"),
+    /** TC kimlik no, encrypted like the patients' (KVKK). */
+    nationalIdEnc: bytea("national_id_enc"),
+    nationalIdHash: text("national_id_hash"),
+    address: text("address"),
+    notes: text("notes"),
+    kvkkConsentAt: tstz("kvkk_consent_at"),
+    marketingConsentAt: tstz("marketing_consent_at"),
+    searchText: text("search_text").generatedAlwaysAs(
+      sql`app.normalize_search(first_name || ' ' || coalesce(last_name, '') || ' ' || coalesce(phone_e164, ''))`,
+    ),
+    version: integer("version").notNull().default(1),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    deletedAt: tstz("deleted_at"),
+  },
+  (t) => [
+    unique("clients_clinic_id_id_key").on(t.clinicId, t.id),
+    uniqueIndex("clients_clinic_id_file_no_key").on(t.clinicId, t.fileNo),
+    uniqueIndex("clients_clinic_id_national_id_hash_key")
+      .on(t.clinicId, t.nationalIdHash)
+      .where(sql`national_id_hash is not null and deleted_at is null`),
+    index("clients_clinic_id_phone_idx").on(t.clinicId, t.phoneE164),
+    index("clients_search_text_trgm_idx").using("gin", sql`search_text gin_trgm_ops`),
+    check("clients_kind_check", sql`${t.kind} in ('person', 'organization')`),
+    check(
+      "clients_person_last_name_check",
+      sql`${t.kind} = 'organization' or ${t.lastName} is not null`,
+    ),
+  ],
+)
+
 export const patients = app.table(
   "patients",
   {
@@ -41,6 +96,12 @@ export const patients = app.table(
     source: text("source"),
     referredBy: text("referred_by"),
     notes: text("notes"),
+    /**
+     * Owner of an animal patient (K-045); null in dental clinics. The animal's
+     * last name and phone are copies of the owner's, kept in sync by the
+     * veterinary module, so search, reminders and lists work unchanged.
+     */
+    clientId: uuid("client_id"),
     /** Patient number in the program the clinic moved from (K-036); links imported appointments. */
     externalRef: text("external_ref"),
     kvkkConsentAt: tstz("kvkk_consent_at"),
@@ -62,6 +123,14 @@ export const patients = app.table(
       .on(t.clinicId, t.nationalIdHash)
       .where(sql`national_id_hash is not null and deleted_at is null`),
     index("patients_clinic_id_phone_idx").on(t.clinicId, t.phoneE164),
+    foreignKey({
+      name: "patients_client_fk",
+      columns: [t.clinicId, t.clientId],
+      foreignColumns: [clients.clinicId, clients.id],
+    }),
+    index("patients_client_id_idx")
+      .on(t.clientId)
+      .where(sql`client_id is not null`),
     uniqueIndex("patients_clinic_id_external_ref_key")
       .on(t.clinicId, t.externalRef)
       .where(sql`external_ref is not null and deleted_at is null`),

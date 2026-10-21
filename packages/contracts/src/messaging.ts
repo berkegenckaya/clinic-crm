@@ -1,4 +1,5 @@
 import { z } from "zod"
+import type { ClinicVertical } from "./vertical.js"
 
 // --- messaging (K-032) ------------------------------------------------------
 // Reminders and messages to patients. Without a provider account the member
@@ -15,6 +16,7 @@ export const MESSAGE_PURPOSES = [
   "no_show",
   "recall",
   "birthday",
+  "vaccine_due",
   "general",
 ] as const
 export type MessagePurpose = (typeof MESSAGE_PURPOSES)[number]
@@ -29,6 +31,7 @@ export const MESSAGE_AUDIENCES = [
   "no_show",
   "recall",
   "birthdays",
+  "vaccines",
 ] as const
 export type MessageAudience = (typeof MESSAGE_AUDIENCES)[number]
 
@@ -39,11 +42,18 @@ export const AUDIENCE_PURPOSE: Record<MessageAudience, MessagePurpose> = {
   no_show: "no_show",
   recall: "recall",
   birthdays: "birthday",
+  vaccines: "vaccine_due",
+}
+
+/** Lists only some kinds of clinic have (K-044); the others are everywhere. */
+export const AUDIENCE_VERTICALS: Partial<Record<MessageAudience, ClinicVertical[]>> = {
+  vaccines: ["vet"],
 }
 
 /**
  * Commercial messages (İYS): only to patients who gave marketing consent.
- * Reminders about their own appointment or account are informational.
+ * Reminders about their own appointment or account are informational, and so
+ * is the due date of a vaccine series the clinic started (K-046).
  */
 export const COMMERCIAL_PURPOSES: ReadonlySet<MessagePurpose> = new Set(["recall", "birthday"])
 
@@ -56,15 +66,27 @@ export const MESSAGE_VARIABLES = {
   saat: "Randevu saati",
   hekim: "Hekim",
   tutar: "Borç / taksit tutarı",
+  hayvan: "Hayvanın adı (veteriner)",
+  asi: "Aşı (veteriner)",
 } as const
 export type MessageVariable = keyof typeof MESSAGE_VARIABLES
 export type MessageVars = Partial<Record<MessageVariable, string>>
+
+/**
+ * In veterinary clinics {ad} {soyad} are the owner's (an organisation's name
+ * fills {ad}) and {hayvan} is the animal (K-046).
+ */
+export const VET_VARIABLE_LABELS: Partial<Record<MessageVariable, string>> = {
+  ad: "Sahibin adı (kurumda kurum adı)",
+  soyad: "Sahibin soyadı",
+}
 
 /** Fills {ad}, {tarih} …; an unknown or empty placeholder becomes "". */
 export function renderMessage(body: string, vars: MessageVars): string {
   return body
     .replace(/\{([a-zçğıöşü]+)\}/g, (_, k: string) => vars[k as MessageVariable] ?? "")
     .replace(/[ \t]{2,}/g, " ")
+    .replace(/ +([,.!?])/g, "$1")
     .trim()
 }
 
@@ -104,6 +126,48 @@ export const DEFAULT_MESSAGE_TEMPLATES: ReadonlyArray<{
     body: "Sevgili {ad}, doğum gününüzü kutlar, sağlıklı gülüşler dileriz. {klinik}",
   },
 ]
+
+/** Veterinary texts speak to the owner about the animal (K-046). */
+export const DEFAULT_VET_MESSAGE_TEMPLATES: typeof DEFAULT_MESSAGE_TEMPLATES = [
+  {
+    purpose: "appointment_reminder",
+    name: "Randevu hatırlatma",
+    body: "Sayın {ad} {soyad}, {hayvan} için {tarih} saat {saat} randevunuzu hatırlatırız. Gelemeyecekseniz lütfen bize bildirin. {klinik}",
+  },
+  {
+    purpose: "vaccine_due",
+    name: "Aşı zamanı",
+    body: "Sayın {ad} {soyad}, {hayvan} için {asi} aşısının zamanı {tarih}. Randevu için bize yazabilirsiniz. {klinik}",
+  },
+  {
+    purpose: "payment_reminder",
+    name: "Bakiye hatırlatma",
+    body: "Sayın {ad} {soyad}, {klinik} hesabınızda {tutar} ödenmemiş bakiye bulunmaktadır. Bilgilerinize sunarız.",
+  },
+  {
+    purpose: "installment_reminder",
+    name: "Taksit hatırlatma",
+    body: "Sayın {ad} {soyad}, {tarih} vadeli {tutar} taksit ödemenizi hatırlatırız. {klinik}",
+  },
+  {
+    purpose: "no_show",
+    name: "Gelmeyen randevu",
+    body: "Sayın {ad} {soyad}, {hayvan} için {tarih} tarihli randevunuza gelemediğinizi gördük. Yeni randevu için bize yazabilirsiniz. {klinik}",
+  },
+  {
+    purpose: "recall",
+    name: "Kontrol zamanı",
+    body: "Sayın {ad} {soyad}, {hayvan} için son ziyaretinizin üzerinden 6 ay geçti. Kontrol randevusu için bize yazabilirsiniz. {klinik}",
+  },
+  {
+    purpose: "birthday",
+    name: "Doğum günü",
+    body: "Sevgili {ad}, {hayvan} bugün bir yaş daha büyüyor; nice sağlıklı yıllara! {klinik}",
+  },
+]
+
+export const defaultTemplatesFor = (vertical: ClinicVertical) =>
+  vertical === "vet" ? DEFAULT_VET_MESSAGE_TEMPLATES : DEFAULT_MESSAGE_TEMPLATES
 
 const body = z.string().trim().min(1).max(1000)
 
@@ -161,6 +225,8 @@ export type AudienceRow = {
   /** What the list is about, in Turkish, for the row ("Yarın 10:30 · Dr. Ayşe"). */
   detail: string
   vars: MessageVars
+  /** Veterinary: the animal's owner, shown next to the animal (K-046). */
+  owner?: string | null
   /** Marketing consent (İYS); required for commercial purposes. */
   consent: boolean
   /** A message for this related record (or, without one, in 7 days) already sent/prepared. */

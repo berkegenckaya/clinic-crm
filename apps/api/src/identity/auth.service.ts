@@ -69,11 +69,12 @@ export class AuthService {
         name: input.clinicName,
         slug: clinicSlug(input.clinicName),
         status: "trial",
+        vertical: input.vertical,
         trialEndsAt: new Date(Date.now() + TRIAL_DAYS * 86_400_000),
       })
       await tx.insert(branches).values({ clinicId, name: "Merkez" })
       await tx.insert(memberships).values({ clinicId, userId: user!.id, role: "owner" })
-      await CatalogService.seed(tx, clinicId)
+      await CatalogService.seed(tx, clinicId, input.vertical)
       await this.audit.record(
         tx,
         { type: "anonymous", clinicId, ip: meta.ip },
@@ -170,6 +171,7 @@ export class AuthService {
           clinicId: clinics.id,
           clinicName: clinics.name,
           clinicStatus: clinics.status,
+          clinicVertical: clinics.vertical,
           role: memberships.role,
         })
         .from(memberships)
@@ -187,6 +189,7 @@ export class AuthService {
         },
         clinics: list,
         currentClinicId: current?.clinicId ?? null,
+        vertical: current?.clinicVertical ?? null,
         role: role ?? null,
         // Permissions of switched-off modules are left out, so the panel hides them.
         permissions: role

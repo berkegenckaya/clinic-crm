@@ -19,6 +19,9 @@ export class ApiError extends Error {
 
 const BASE = "/api/v1"
 
+/** Showcase build (K-047): no API behind the panel, answers come from lib/showcase. */
+export const SHOWCASE = process.env.NEXT_PUBLIC_SHOWCASE === "1"
+
 export function cookie(name: string): string | undefined {
   const m = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`))
   return m ? decodeURIComponent(m[1]!) : undefined
@@ -42,6 +45,7 @@ function client(realm: Realm) {
   // Concurrent 401s share one refresh request.
   let refreshing: Promise<boolean> | null = null
   const refresh = (): Promise<boolean> => {
+    if (SHOWCASE) return Promise.resolve(false)
     refreshing ??= fetch(`${BASE}${realm.refreshPath}`, { method: "POST" })
       .then((r) => r.ok)
       .catch(() => false)
@@ -55,6 +59,7 @@ function client(realm: Realm) {
     body?: unknown,
     retry = true,
   ): Promise<T> {
+    if (SHOWCASE) return (await import("@/lib/showcase")).showcaseRequest<T>(method, path)
     const headers: Record<string, string> = {}
     if (body !== undefined) headers["content-type"] = "application/json"
     const csrf = cookie(realm.csrfCookie)

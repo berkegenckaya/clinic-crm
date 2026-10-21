@@ -1,6 +1,6 @@
 import { applyDecorators, SetMetadata } from "@nestjs/common"
 import { ApiExtension, ApiTags } from "@nestjs/swagger"
-import type { Permission } from "@clinic/contracts"
+import type { ClinicVertical, Permission } from "@clinic/contracts"
 import { ApiClinicAuth, ApiPlatformAuth } from "./openapi.js"
 
 // Each decorator sets the metadata AuthGuard enforces and documents the same
@@ -11,6 +11,7 @@ export const PLATFORM = "auth:platform"
 export const PERMISSION = "auth:permission"
 export const ALLOW_WITHOUT_MFA = "auth:allow-without-mfa"
 export const CLINIC_OPTIONAL = "auth:clinic-optional"
+export const VERTICAL = "auth:vertical"
 
 /** No session required (signup, login, invitation acceptance, health). */
 export const Public = () => SetMetadata(PUBLIC, true)
@@ -33,3 +34,7 @@ export const AllowWithoutMfa = () => SetMetadata(ALLOW_WITHOUT_MFA, true)
 /** Authenticated clinic route that does not need a selected clinic (me, switch clinic). */
 export const ClinicOptional = () =>
   applyDecorators(SetMetadata(CLINIC_OPTIONAL, true), ApiClinicAuth())
+
+/** Only for clinics of this kind (K-044); others get 403 VERTICAL_MISMATCH. Combine with @RequirePermission. */
+export const ForVertical = (vertical: ClinicVertical) =>
+  applyDecorators(SetMetadata(VERTICAL, vertical), ApiExtension("x-required-vertical", vertical))

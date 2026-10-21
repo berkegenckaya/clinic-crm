@@ -9,6 +9,7 @@ import {
   smallint,
   text,
   unique,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core"
 import { app, createdAt, id, tstz, updatedAt } from "./_common.js"
@@ -16,7 +17,8 @@ import { users } from "./identity.js"
 import { patients } from "./patients.js"
 import { clinics, memberships } from "./tenancy.js"
 
-export const TREATMENT_SCOPES = ["tooth", "surface", "jaw", "mouth"] as const
+/** `general`: not tied to the mouth (veterinary services, K-044). */
+export const TREATMENT_SCOPES = ["tooth", "surface", "jaw", "mouth", "general"] as const
 export type TreatmentScope = (typeof TREATMENT_SCOPES)[number]
 export const TOOTH_FINDING_KINDS = [
   "caries",
@@ -81,7 +83,10 @@ export const treatmentCatalog = app.table(
   (t) => [
     unique("treatment_catalog_clinic_id_id_key").on(t.clinicId, t.id),
     index("treatment_catalog_clinic_id_sort_order_idx").on(t.clinicId, t.sortOrder),
-    check("treatment_catalog_scope_check", sql`${t.scope} in ('tooth', 'surface', 'jaw', 'mouth')`),
+    check(
+      "treatment_catalog_scope_v2_check",
+      sql`${t.scope} in ('tooth', 'surface', 'jaw', 'mouth', 'general')`,
+    ),
     check("treatment_catalog_effect_check", EFFECT_CHECK(t.effect)),
     check("treatment_catalog_price_check", sql`${t.price} is null or ${t.price} >= 0`),
   ],
@@ -122,6 +127,9 @@ export const toothFindings = app.table(
 )
 
 /** Alternative plans per patient: draft → approved / rejected (K-020). */
+export const TREATMENT_PLAN_KINDS = ["plan", "services"] as const
+export type TreatmentPlanKind = (typeof TREATMENT_PLAN_KINDS)[number]
+
 export const treatmentPlans = app.table(
   "treatment_plans",
   {
@@ -133,6 +141,11 @@ export const treatmentPlans = app.table(
     /** Membership of the responsible doctor. */
     doctorId: uuid("doctor_id"),
     notes: text("notes"),
+    /**
+     * `services`: the one approved plan per patient that collects services
+     * added as done without an offer (veterinary "Hizmetler", K-045).
+     */
+    kind: text("kind").$type<TreatmentPlanKind>().notNull().default("plan"),
     approvedAt: tstz("approved_at"),
     version: integer("version").notNull().default(1),
     createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
@@ -153,6 +166,10 @@ export const treatmentPlans = app.table(
     }),
     index("treatment_plans_patient_id_idx").on(t.patientId),
     check("treatment_plans_status_check", sql`${t.status} in ('draft', 'approved', 'rejected')`),
+    check("treatment_plans_kind_check", sql`${t.kind} in ('plan', 'services')`),
+    uniqueIndex("treatment_plans_services_key")
+      .on(t.clinicId, t.patientId)
+      .where(sql`kind = 'services'`),
   ],
 )
 

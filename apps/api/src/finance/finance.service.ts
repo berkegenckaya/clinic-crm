@@ -1,5 +1,18 @@
 import { Injectable } from "@nestjs/common"
-import { aliasedTable, and, asc, desc, eq, gte, inArray, isNull, lt, lte, sql } from "drizzle-orm"
+import {
+  aliasedTable,
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  lt,
+  lte,
+  sql,
+  type SQL,
+} from "drizzle-orm"
 import type {
   CancelPaymentInput,
   CommissionInput,
@@ -130,7 +143,12 @@ export class FinanceService {
   // --- patient account ------------------------------------------------------
 
   account(actor: ClinicScopedActor, patientId: string) {
-    return this.db.tx(actor, async (tx) => {
+    return this.db.tx(actor, (tx) => this.accountIn(tx, patientId))
+  }
+
+  /** One patient's account inside the caller's transaction (also an owner's animals, K-045). */
+  async accountIn(tx: Tx, patientId: string) {
+    {
       await this.assertPatient(tx, patientId)
       const charges = await tx
         .select({
@@ -188,7 +206,7 @@ export class FinanceService {
         plans,
         installmentPlan: await this.activeSchedule(tx, patientId),
       }
-    })
+    }
   }
 
   createPayment(actor: ClinicScopedActor, patientId: string, input: PaymentInput) {
@@ -642,7 +660,19 @@ export class FinanceService {
    * lines), paid (payments − refunds), the oldest unpaid treatment date (paid
    * money covers the oldest treatments first) and the last payment.
    */
-  private async balances(tx: Tx) {
+  /** Balances of these patients only (an owner's animals, K-045); no row = nothing owed. */
+  balancesOf(tx: Tx, patientIds: string[]) {
+    return patientIds.length ? this.balances(tx, patientIds) : Promise.resolve([])
+  }
+
+  private async balances(tx: Tx, patientIds?: string[]) {
+    const only = (col: SQL) =>
+      patientIds
+        ? sql`and ${col} in (${sql.join(
+            patientIds.map((id) => sql`${id}::uuid`),
+            sql`, `,
+          )})`
+        : sql``
     const res = await tx.execute<{
       patient_id: string
       charged: string
@@ -654,7 +684,7 @@ export class FinanceService {
         select p.patient_id, i.done_at, i.id, i.price - i.discount as amt
         from ${treatmentPlanItems} i
         join ${treatmentPlans} p on p.clinic_id = i.clinic_id and p.id = i.plan_id
-        where i.status = 'done'
+        where i.status = 'done' ${only(sql`p.patient_id`)}
       ),
       run as (
         select patient_id, done_at,
@@ -667,7 +697,7 @@ export class FinanceService {
                sum(case when kind = 'refund' then -amount else amount end) as paid,
                max(paid_at) filter (where kind = 'payment') as last_paid
         from ${payments}
-        where cancelled_at is null
+        where cancelled_at is null ${only(sql`patient_id`)}
         group by patient_id
       )
       select coalesce(tot.patient_id, pay.patient_id) as patient_id,

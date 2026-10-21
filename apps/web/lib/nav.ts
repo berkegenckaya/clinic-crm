@@ -1,9 +1,10 @@
-import type { Permission } from "@clinic/contracts"
+import type { ClinicVertical, Permission } from "@clinic/contracts"
 import {
   Bell,
   Building2,
   CalendarDays,
   ClipboardList,
+  Contact,
   LayoutDashboard,
   type LucideIcon,
   MessageSquareText,
@@ -12,6 +13,7 @@ import {
   Settings,
   ShieldCheck,
   Sparkles,
+  Syringe,
   UserRound,
   Users,
   Wallet,
@@ -25,6 +27,8 @@ export type NavItem = {
   permission?: Permission | Permission[]
   /** Planned module: shown disabled with a "Yakında" badge, no fake data. */
   soon?: boolean
+  /** Only in clinics of these kinds (K-044); all when left out. */
+  verticals?: ClinicVertical[]
 }
 
 export const MAIN_NAV: NavItem[] = [
@@ -38,10 +42,26 @@ export const MAIN_NAV: NavItem[] = [
   },
   { title: "Hastalar", href: "/patients", icon: UserRound, permission: "patients.read" },
   {
+    title: "Sahipler",
+    href: "/clients",
+    icon: Contact,
+    permission: "patients.read",
+    verticals: ["vet"],
+  },
+  {
+    title: "Aşılar",
+    href: "/vaccinations",
+    icon: Syringe,
+    permission: "clinical.read",
+    verticals: ["vet"],
+  },
+  {
     title: "Tedaviler",
     href: "/treatments",
     icon: ClipboardList,
     permission: "clinical.read",
+    // Vet services get their own patient tab first (K-044, V1).
+    verticals: ["dental"],
   },
   { title: "Finans", href: "/finance", icon: Wallet, permission: "finance.read" },
   { title: "Stok", href: "/inventory", icon: Package, permission: "inventory.read" },

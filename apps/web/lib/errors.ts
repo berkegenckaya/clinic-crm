@@ -30,7 +30,15 @@ const MESSAGES: Record<string, string> = {
   INVALID_UNIT: "Seçilen ünit bulunamadı ya da pasif.",
   INVALID_PATIENT: "Seçilen hasta bulunamadı.",
   INVALID_DOCTOR: "Seçilen hekim bulunamadı ya da pasif.",
+  INVALID_DATE:
+    "Tarih geçersiz: aşı tarihi ileride olamaz, sonraki doz aşı tarihinden sonra olmalı.",
+  INVALID_DOSE: "Doz, aşının seri doz sayısını aşamaz; tek dozluk aşılarda doz seçilmez.",
+  INVALID_VACCINE_TYPE: "Seçilen aşı bulunamadı ya da pasif.",
+  VACCINE_TYPE_IN_USE: "Bu aşı kayıtlarda kullanılmış; silmek yerine pasif yapın.",
+  SERIES_INTERVAL_REQUIRED: "Birden çok dozlu seride doz aralığı gerekli.",
   APPOINTMENT_OVERLAP: "Bu saatte ünit veya hekimin başka randevusu var.",
+  SHOWCASE_READ_ONLY: "Bu bir önizleme: kayıt ve değişiklik kapalı.",
+  SHOWCASE_NO_FIXTURE: "Bu ekran önizlemede yok.",
   CATALOG_NOT_EMPTY: "Katalog boş değil; varsayılan liste yalnız boş kataloğa yüklenir.",
   CATALOG_ITEM_IN_USE: "Bu tedavi bir planda kullanılıyor. Silmek yerine pasif yapın.",
   INVALID_CATALOG_ITEM: "Seçilen tedavi katalogda yok ya da pasif.",
@@ -67,6 +75,12 @@ const MESSAGES: Record<string, string> = {
   CONTENT_TYPE_MISMATCH: "Dosya türü değişti. Tekrar seçip yükleyin.",
   STORAGE_URL_INVALID: "Bağlantının süresi doldu. Sayfayı yenileyin.",
   THUMBNAIL_NOT_IMAGE: "Önizleme yalnız resimler için yapılır.",
+  VERTICAL_MISMATCH: "Bu bölüm bu klinik türünde kullanılmıyor.",
+  CLIENT_HAS_PATIENTS: "Bu sahibin kayıtlı hayvanları var. Önce hayvanları başka sahibe taşıyın.",
+  MICROCHIP_EXISTS: "Bu mikroçip numarası başka bir hayvanda kayıtlı.",
+  INVALID_CLIENT: "Seçilen sahip bulunamadı.",
+  SPECIES_REQUIRED: "Hayvanın türünü seçin.",
+  LAST_NAME_REQUIRED: "Kişi olan sahip için soyad gerekli.",
   HTTP_429: "Çok fazla deneme yaptınız. Biraz bekleyip tekrar deneyin.",
 }
 

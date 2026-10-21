@@ -1,8 +1,9 @@
 import { Injectable } from "@nestjs/common"
 import { asc, eq, sql } from "drizzle-orm"
 import {
-  DEFAULT_TREATMENT_CATALOG,
+  defaultCatalogFor,
   type CatalogItemInput,
+  type ClinicVertical,
   type ListCatalogInput,
   type UpdateCatalogItemInput,
 } from "@clinic/contracts"
@@ -34,11 +35,11 @@ export class CatalogService {
   ) {}
 
   /** Copies the default list into a clinic; runs inside signup's transaction. */
-  static async seed(tx: Tx, clinicId: string) {
+  static async seed(tx: Tx, clinicId: string, vertical: ClinicVertical) {
     await tx
       .insert(treatmentCatalog)
       .values(
-        DEFAULT_TREATMENT_CATALOG.map((c, i) => ({ clinicId, ...c, sortOrder: (i + 1) * 10 })),
+        defaultCatalogFor(vertical).map((c, i) => ({ clinicId, ...c, sortOrder: (i + 1) * 10 })),
       )
   }
 
@@ -118,7 +119,7 @@ export class CatalogService {
     return this.db.tx(actor, async (tx) => {
       const [any] = await tx.select({ id: treatmentCatalog.id }).from(treatmentCatalog).limit(1)
       if (any) throw conflict("CATALOG_NOT_EMPTY")
-      await CatalogService.seed(tx, actor.clinicId)
+      await CatalogService.seed(tx, actor.clinicId, actor.vertical ?? "dental")
       await this.audit.record(tx, actor, { action: "catalog.load_defaults" })
       return tx
         .select(columns)

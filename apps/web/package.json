@@ -5,6 +5,8 @@
   "scripts": {
     "dev": "next dev --port 3000",
     "build": "next build",
+    "build:showcase": "NEXT_PUBLIC_SHOWCASE=1 next build",
+    "start:showcase": "NEXT_PUBLIC_SHOWCASE=1 next start --port 3200",
     "start": "next start --port 3000",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit"

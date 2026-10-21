@@ -3,7 +3,7 @@
 import { useQueryClient } from "@tanstack/react-query"
 import { useEffect } from "react"
 import type { RealtimeEvent } from "@clinic/contracts"
-import { api } from "@/lib/api"
+import { api, SHOWCASE } from "@/lib/api"
 
 /**
  * Live updates from other users (K-038). The stream says only what changed;
@@ -14,7 +14,7 @@ export function useRealtime(clinicId: string | null) {
   const queryClient = useQueryClient()
 
   useEffect(() => {
-    if (!clinicId || typeof EventSource === "undefined") return
+    if (!clinicId || SHOWCASE || typeof EventSource === "undefined") return
     let source: EventSource | null = null
     let retry: ReturnType<typeof setTimeout> | undefined
     let failures = 0

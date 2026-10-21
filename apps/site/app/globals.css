@@ -1,0 +1,283 @@
+/*
+ * Marketing site theme: the panel's tokens (apps/web/app/globals.css), so the
+ * page and the embedded showcase look like one product. Keep in sync by hand.
+ */
+@import "tailwindcss";
+
+@custom-variant dark (&:is(.dark *));
+/* Vet look while the vet showcase is chosen (components/showcase.tsx). */
+@custom-variant vet (&:where([data-vertical="vet"] *));
+
+:root {
+  --background: #f8fafc;
+  --foreground: #0f1729;
+  --card: #ffffff;
+  --card-foreground: #0f1729;
+  --popover: #ffffff;
+  --popover-foreground: #0f1729;
+  --primary: #0da2e7;
+  --primary-foreground: #ffffff;
+  --secondary: #e2ebf3;
+  --secondary-foreground: #0f1729;
+  --muted: #f1f5f9;
+  --muted-foreground: #65758b;
+  --accent: #e2f5fd;
+  --accent-foreground: #086591;
+  --destructive: #ef4343;
+  --destructive-foreground: #fafafa;
+  --border: #e1e7ef;
+  --input: #e1e7ef;
+  --ring: #0da2e7;
+  --chart-1: #0da2e7;
+  --chart-2: #2eb88e;
+  --chart-3: #f49d25;
+  --chart-4: #ef4343;
+  --chart-5: #65758b;
+  --sidebar: #0f1729;
+  --sidebar-foreground: #f8fafc;
+  --sidebar-primary: #0da2e7;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #182543;
+  --sidebar-accent-foreground: #f8fafc;
+  --sidebar-border: #141f38;
+  --sidebar-ring: #0da2e7;
+  --font-sans: "Plus Jakarta Sans", sans-serif;
+  --font-serif: "Lora", serif;
+  --font-mono: "JetBrains Mono", monospace;
+  --radius: 0.5rem;
+  --shadow-x: 0px;
+  --shadow-y: 2px;
+  --shadow-blur: 12px;
+  --shadow-spread: 0px;
+  --shadow-opacity: 0.06;
+  --shadow-color: 222 47% 11%;
+  --shadow-2xs: 0px 2px 12px 0px hsl(222 47% 11% / 0.03);
+  --shadow-xs: 0px 2px 12px 0px hsl(222 47% 11% / 0.03);
+  --shadow-sm: 0px 2px 12px 0px hsl(222 47% 11% / 0.06), 0px 1px 2px -1px hsl(222 47% 11% / 0.06);
+  --shadow: 0px 2px 12px 0px hsl(222 47% 11% / 0.06), 0px 1px 2px -1px hsl(222 47% 11% / 0.06);
+  --shadow-md: 0px 2px 12px 0px hsl(222 47% 11% / 0.06), 0px 2px 4px -1px hsl(222 47% 11% / 0.06);
+  --shadow-lg: 0px 2px 12px 0px hsl(222 47% 11% / 0.06), 0px 4px 6px -1px hsl(222 47% 11% / 0.06);
+  --shadow-xl: 0px 2px 12px 0px hsl(222 47% 11% / 0.06), 0px 8px 10px -1px hsl(222 47% 11% / 0.06);
+  --shadow-2xl: 0px 2px 12px 0px hsl(222 47% 11% / 0.15);
+  --tracking-normal: -0.01em;
+  --spacing: 0.25rem;
+}
+
+.dark {
+  --background: #05080f;
+  --foreground: #f8fafc;
+  --card: #090e1a;
+  --card-foreground: #f8fafc;
+  --popover: #080c16;
+  --popover-foreground: #f8fafc;
+  --primary: #0da2e7;
+  --primary-foreground: #ffffff;
+  --secondary: #10192d;
+  --secondary-foreground: #f8fafc;
+  --muted: #0e1525;
+  --muted-foreground: #94a3b8;
+  --accent: #043348;
+  --accent-foreground: #3ebaf4;
+  --destructive: #7c1d1d;
+  --destructive-foreground: #fafafa;
+  --border: #141f38;
+  --input: #141f38;
+  --ring: #0da2e7;
+  --chart-1: #0da2e7;
+  --chart-2: #29a37e;
+  --chart-3: #f2930d;
+  --chart-4: #a52727;
+  --chart-5: #94a3b8;
+  --sidebar: #080c16;
+  --sidebar-foreground: #f8fafc;
+  --sidebar-primary: #0da2e7;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #10192d;
+  --sidebar-accent-foreground: #f8fafc;
+  --sidebar-border: #141f38;
+  --sidebar-ring: #0da2e7;
+  --font-sans: "Plus Jakarta Sans", sans-serif;
+  --font-serif: "Lora", serif;
+  --font-mono: "JetBrains Mono", monospace;
+  --radius: 0.5rem;
+  --shadow-x: 0px;
+  --shadow-y: 8px;
+  --shadow-blur: 24px;
+  --shadow-spread: 0px;
+  --shadow-opacity: 0.4;
+  --shadow-color: 0 0% 0%;
+  --shadow-2xs: 0px 8px 24px 0px hsl(0 0% 0% / 0.2);
+  --shadow-xs: 0px 8px 24px 0px hsl(0 0% 0% / 0.2);
+  --shadow-sm: 0px 8px 24px 0px hsl(0 0% 0% / 0.4), 0px 1px 2px -1px hsl(0 0% 0% / 0.4);
+  --shadow: 0px 8px 24px 0px hsl(0 0% 0% / 0.4), 0px 1px 2px -1px hsl(0 0% 0% / 0.4);
+  --shadow-md: 0px 8px 24px 0px hsl(0 0% 0% / 0.4), 0px 2px 4px -1px hsl(0 0% 0% / 0.4);
+  --shadow-lg: 0px 8px 24px 0px hsl(0 0% 0% / 0.4), 0px 4px 6px -1px hsl(0 0% 0% / 0.4);
+  --shadow-xl: 0px 8px 24px 0px hsl(0 0% 0% / 0.4), 0px 8px 10px -1px hsl(0 0% 0% / 0.4);
+  --shadow-2xl: 0px 8px 24px 0px hsl(0 0% 0% / 1);
+}
+
+/*
+ * Veterinary brand (K-044): teal/green instead of the dental blue. Only colours
+ * change; radii, shadows and fonts are shared. Set by <html data-vertical>.
+ */
+:root[data-vertical="vet"] {
+  --background: #f7faf9;
+  --foreground: #0d1f1a;
+  --card: #ffffff;
+  --card-foreground: #0d1f1a;
+  --popover: #ffffff;
+  --popover-foreground: #0d1f1a;
+  --primary: #0f9f7a;
+  --primary-foreground: #ffffff;
+  --secondary: #e1efe9;
+  --secondary-foreground: #0d1f1a;
+  --muted: #f0f6f3;
+  --muted-foreground: #5f7570;
+  --accent: #e3f6ef;
+  --accent-foreground: #0b6b52;
+  --border: #dce8e3;
+  --input: #dce8e3;
+  --ring: #0f9f7a;
+  --chart-1: #0f9f7a;
+  --chart-2: #0da2e7;
+  --chart-3: #f49d25;
+  --chart-4: #ef4343;
+  --chart-5: #5f7570;
+  --sidebar: #0b2a22;
+  --sidebar-foreground: #f3faf7;
+  --sidebar-primary: #12b287;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #123a30;
+  --sidebar-accent-foreground: #f3faf7;
+  --sidebar-border: #0f3329;
+  --sidebar-ring: #12b287;
+}
+
+:root.dark[data-vertical="vet"] {
+  --background: #04100c;
+  --foreground: #f3faf7;
+  --card: #0a1914;
+  --card-foreground: #f3faf7;
+  --popover: #08140f;
+  --popover-foreground: #f3faf7;
+  --primary: #12b287;
+  --primary-foreground: #ffffff;
+  --secondary: #0f231c;
+  --secondary-foreground: #f3faf7;
+  --muted: #0d1f19;
+  --muted-foreground: #8fa8a0;
+  --accent: #063a2b;
+  --accent-foreground: #3fd1a6;
+  --border: #12302a;
+  --input: #12302a;
+  --ring: #12b287;
+  --chart-1: #12b287;
+  --chart-2: #0da2e7;
+  --chart-3: #f2930d;
+  --chart-4: #a52727;
+  --chart-5: #8fa8a0;
+  --sidebar: #06120e;
+  --sidebar-foreground: #f3faf7;
+  --sidebar-primary: #12b287;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #0f231c;
+  --sidebar-accent-foreground: #f3faf7;
+  --sidebar-border: #12302a;
+  --sidebar-ring: #12b287;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+  --font-serif: var(--font-serif);
+  --font-heading: var(--font-sans);
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+
+  --shadow-2xs: var(--shadow-2xs);
+  --shadow-xs: var(--shadow-xs);
+  --shadow-sm: var(--shadow-sm);
+  --shadow: var(--shadow);
+  --shadow-md: var(--shadow-md);
+  --shadow-lg: var(--shadow-lg);
+  --shadow-xl: var(--shadow-xl);
+  --shadow-2xl: var(--shadow-2xl);
+
+  --tracking-tighter: calc(var(--tracking-normal) - 0.05em);
+  --tracking-tight: calc(var(--tracking-normal) - 0.025em);
+  --tracking-normal: var(--tracking-normal);
+  --tracking-wide: calc(var(--tracking-normal) + 0.025em);
+  --tracking-wider: calc(var(--tracking-normal) + 0.05em);
+  --tracking-widest: calc(var(--tracking-normal) + 0.1em);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+    letter-spacing: var(--tracking-normal);
+  }
+}
+
+/* Steps walkthrough (components/steps.tsx): the open step's bar fills up. */
+@keyframes step-progress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/* Theme switch (components/theme.tsx): the new snapshot is revealed by a
+   clip-path circle instead of the default cross-fade. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+@keyframes assistant-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}

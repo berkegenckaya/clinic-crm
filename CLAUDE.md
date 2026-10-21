@@ -33,6 +33,7 @@ Bu dosya her oturumda okunur; kısa tutulur. Ayrıntı `docs/` altındadır.
 ## Yapı
 
 ```
+apps/site           Next.js statik tanıtım sitesi (K-048); içinde apps/web'in vitrin build'i (K-047)
 apps/api            NestJS 12 (Fastify, ESM, SWC) — REST /api/v1, Swagger /api/docs
 packages/db         Drizzle şema + drizzle/ migration'lar (+ bootstrap/bootstrap.sql roller)
 packages/contracts  zod şemaları, izin matrisi, openapi.json (üretilir)

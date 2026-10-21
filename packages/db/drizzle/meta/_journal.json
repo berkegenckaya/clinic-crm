@@ -120,6 +120,27 @@
       "when": 1792404355855,
       "tag": "0016_sms_integration",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1792587769245,
+      "tag": "0017_vertical",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1792589005064,
+      "tag": "0018_veterinary",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1792590750492,
+      "tag": "0019_vaccinations",
+      "breakpoints": true
     }
   ]
 }

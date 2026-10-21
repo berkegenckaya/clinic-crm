@@ -94,7 +94,11 @@ export const uniqueEmail = (prefix: string) => `${prefix}.${Date.now()}.${seq++}
 export const totp = (secret: string) => generate({ secret })
 
 /** Signs up a clinic and completes the mandatory owner 2FA. */
-export async function signupOwner(app: NestFastifyApplication, clinicName = "Test Kliniği") {
+export async function signupOwner(
+  app: NestFastifyApplication,
+  clinicName = "Test Kliniği",
+  vertical?: "dental" | "vet",
+) {
   const client = new Client(app)
   const email = uniqueEmail("owner")
   const signup = await client.post("/auth/signup", {
@@ -102,6 +106,7 @@ export async function signupOwner(app: NestFastifyApplication, clinicName = "Tes
     fullName: "Dr. Sahip",
     email,
     password: PASSWORD,
+    ...(vertical ? { vertical } : {}),
   })
   if (signup.status !== 201) throw new Error(`signup failed: ${JSON.stringify(signup.body)}`)
   const setup = await client.post("/auth/totp/setup")

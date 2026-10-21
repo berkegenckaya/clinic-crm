@@ -4,6 +4,8 @@ import { Chat } from "@ai-sdk/react"
 import { useQuery } from "@tanstack/react-query"
 import { useSyncExternalStore } from "react"
 import {
+  createUIMessageStream,
+  createUIMessageStreamResponse,
   DefaultChatTransport,
   lastAssistantMessageIsCompleteWithApprovalResponses,
   type UIMessage,
@@ -34,7 +36,7 @@ import type {
   AssistantStock,
   Permission,
 } from "@clinic/contracts"
-import { api, ApiError, cookie, refreshSession } from "./api"
+import { api, ApiError, cookie, refreshSession, SHOWCASE } from "./api"
 import { errorMessage } from "./errors"
 import { useMe } from "@/hooks/use-me"
 
@@ -88,6 +90,7 @@ export function useAssistantStatus() {
 
 /** Same session handling as lib/api: CSRF header, one silent refresh on 401. */
 const chatFetch: typeof fetch = async (input, init) => {
+  if (SHOWCASE) return showcaseReply()
   const send = () =>
     fetch(input, {
       ...init,
@@ -98,6 +101,21 @@ const chatFetch: typeof fetch = async (input, init) => {
     })
   const res = await send()
   return res.status === 401 && (await refreshSession()) ? send() : res
+}
+
+/** The showcase has no model behind it (K-047): one fixed answer, streamed like a real one. */
+function showcaseReply() {
+  const text =
+    "Bu bir önizleme. Canlı sistemde asistan kliniğinizin verisiyle yanıt verir: bugünkü randevular, borçlu hastalar, boş saatler, aylık tahsilat… İsterseniz randevu ve tahsilat kaydını da sizin onayınızla yapar."
+  return createUIMessageStreamResponse({
+    stream: createUIMessageStream({
+      execute: ({ writer }) => {
+        writer.write({ type: "text-start", id: "showcase" })
+        writer.write({ type: "text-delta", id: "showcase", delta: text })
+        writer.write({ type: "text-end", id: "showcase" })
+      },
+    }),
+  })
 }
 
 // The panel page the member is on (set by the widget), sent with each question

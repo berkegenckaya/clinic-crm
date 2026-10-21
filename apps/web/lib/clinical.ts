@@ -121,6 +121,7 @@ export const SCOPE_LABELS: Record<TreatmentScope, string> = {
   surface: "Yüzey",
   jaw: "Çene",
   mouth: "Ağız",
+  general: "Genel",
 }
 
 export const PLAN_STATUS_LABELS: Record<PlanStatus, string> = {

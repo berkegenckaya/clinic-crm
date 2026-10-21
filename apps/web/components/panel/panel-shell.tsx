@@ -12,6 +12,7 @@ import { api, ApiError } from "@/lib/api"
 import { setClinicTimeZone } from "@/lib/calendar"
 import type { Clinic } from "@/lib/types"
 import { AssistantWidget } from "@/components/assistant/assistant-widget"
+import { useVertical, VerticalProvider } from "@/components/vertical-provider"
 import { Announcements } from "./announcements"
 import { AppSidebar } from "./app-sidebar"
 import { SiteHeader } from "./site-header"
@@ -25,6 +26,7 @@ export function SessionGate({ children }: { children: React.ReactNode }) {
   const router = useRouter()
   const pathname = usePathname()
   const { data: me, error } = useMe()
+  const hostVertical = useVertical()
 
   const redirect = (() => {
     const next = encodeURIComponent(pathname)
@@ -48,7 +50,8 @@ export function SessionGate({ children }: { children: React.ReactNode }) {
       <ShellSpinner />
     )
   }
-  return children
+  // The selected clinic decides the brand, whatever host it was opened on (K-044).
+  return <VerticalProvider value={me.vertical ?? hostVertical}>{children}</VerticalProvider>
 }
 
 /** Panel layout behind the session gate. */

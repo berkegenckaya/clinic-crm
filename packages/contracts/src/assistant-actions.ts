@@ -252,6 +252,12 @@ export const ASSISTANT_ACTIONS = {
 
 export type AssistantActionName = keyof typeof ASSISTANT_ACTIONS
 export const ASSISTANT_ACTION_NAMES = Object.keys(ASSISTANT_ACTIONS) as AssistantActionName[]
+/** Actions on the mouth chart and medical-history form; not offered to vet clinics (K-044). */
+export const DENTAL_ONLY_ACTIONS: readonly AssistantActionName[] = [
+  "finding.add",
+  "finding.remove",
+  "anamnesis.update",
+]
 
 export type AssistantActionStep = {
   [K in AssistantActionName]: {

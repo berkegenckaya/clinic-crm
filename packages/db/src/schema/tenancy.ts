@@ -17,6 +17,9 @@ import { app, citext, createdAt, id, tstz, updatedAt } from "./_common.js"
 import { users } from "./identity.js"
 
 export const CLINIC_STATUSES = ["trial", "active", "suspended", "cancelled"] as const
+/** Kind of practice (K-044): picks the clinical modules, terms and brand. Fixed at signup. */
+export const CLINIC_VERTICALS = ["dental", "vet"] as const
+export type ClinicVertical = (typeof CLINIC_VERTICALS)[number]
 export const CLINIC_ROLES = ["owner", "admin", "doctor", "assistant", "accountant"] as const
 export type ClinicRole = (typeof CLINIC_ROLES)[number]
 
@@ -27,6 +30,8 @@ export type ClinicSettings = {
   slotMinutes?: 10 | 15 | 20 | 30
   /** AI assistant on/off (K-026). Off by default: data leaves for the model provider. */
   aiAssistant?: boolean
+  /** Veterinary: days before the due date a vaccine reminder is listed (K-046). Default 7. */
+  vaccineReminderDays?: number
 }
 
 /** Weekly opening hours, keyed by ISO weekday 1 (Mon) .. 7 (Sun). Times are "HH:MM". */
@@ -47,6 +52,7 @@ export const clinics = app.table(
     suspendedAt: tstz("suspended_at"),
     suspendedReason: text("suspended_reason"),
     settings: jsonb("settings").$type<ClinicSettings>().notNull().default({}),
+    vertical: text("vertical").$type<ClinicVertical>().notNull().default("dental"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -56,6 +62,7 @@ export const clinics = app.table(
       "clinics_status_check",
       sql`${t.status} in ('trial', 'active', 'suspended', 'cancelled')`,
     ),
+    check("clinics_vertical_check", sql`${t.vertical} in ('dental', 'vet')`),
   ],
 )
 
