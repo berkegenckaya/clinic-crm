@@ -107,7 +107,7 @@ export type ReportAppointments = {
     branchName: string
     count: number
     bookedMinutes: number
-    /** From the branch's working hours over the period; 0 = no hours set. */
+    /** From the branch's working hours over the period (Mon–Sat 09–18 if none set). */
     openMinutes: number
   }[]
   /** Average days between booking and the visit. */

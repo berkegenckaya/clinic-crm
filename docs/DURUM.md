@@ -4,6 +4,8 @@ _Son güncelleme: 2026-10-24_
 
 ## Nerede kaldık
 
+**2026-10-24 (gece, 8) — Doluluk oranı standart saatlerle, commit edilmedi.** Saat girilmemiş şubede rapordaki ünit doluluk oranı artık Pzt–Cmt 09–18 üzerinden hesaplanıyor (`openMinutes` → `openRanges`, birim testi eklendi). lint/typecheck/test ve 151 entegrasyon testi temiz, openapi değişmedi. **Sıradaki:** commit (kullanıcı isterse), BACKLOG'dan kullanıcı seçecek.
+
 **2026-10-24 (gece, 7) — Commit edildi.** V5 aşı paketleri, V3a muayene + reçete, V3b tahliller ve K-053 kullanım kolaylığı işleri tek commit'te. Şube çalışma saatleri ekranı ertelendi, kullanıcı "standart kalsın" dedi (Pzt–Cmt 09–18). **Sıradaki:** BACKLOG'dan kullanıcı seçecek. Açık küçük iş: rapordaki ünit doluluk oranı saat girilmeyince boş, varsayılan saatleri kullanabilir.
 
 **2026-10-24 (gece, 6) — K-053 mobil takvim + vet dili, commit edilmedi.** Telefonda takvim gün görünümüyle açılır (masaüstü hafta). Vet'te ünit yerine "Oda" (takvim, randevu penceresi, şubeler, menü, rapor), kapı simgesi, vet'e uygun "İşlem" örneği. Randevu satırlarına vet'te `animal` + `owner` eklendi (patient dışında, AI'a gitmez); takvim, liste, randevu paneli/penceresi, brifing, "Açık kalan randevular" ve "Son eklenen hastalar" "Benekli (Köpek) — Patiler Sokak Hayvanları Derneği" biçiminde. Yeni entegrasyon testi (vet randevu satırı). lint/typecheck/test ve 151 entegrasyon testi temiz, openapi yeniden üretildi (yalnız önceki commit edilmemiş vet uçları). Vitrin vet 390 px'te bakıldı. **K-053 listesi bitti.** **Sıradaki:** commit (kullanıcı isterse), BACKLOG'daki şube çalışma saatleri arayüzü.

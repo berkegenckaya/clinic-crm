@@ -1,13 +1,14 @@
 import { Injectable } from "@nestjs/common"
 import { sql, type SQL } from "drizzle-orm"
-import type {
-  ReportAppointments,
-  ReportDoctor,
-  ReportKpis,
-  ReportOverview,
-  ReportPatients,
-  ReportPeriodInput,
-  ReportTreatments,
+import {
+  openRanges,
+  type ReportAppointments,
+  type ReportDoctor,
+  type ReportKpis,
+  type ReportOverview,
+  type ReportPatients,
+  type ReportPeriodInput,
+  type ReportTreatments,
 } from "@clinic/contracts"
 import type { ClinicScopedActor } from "../common/actor.js"
 import { DbService, type Tx } from "../db/db.service.js"
@@ -21,10 +22,6 @@ type Period = { from: Date; to: Date; tz: string }
 type WorkingHours = Partial<Record<string, { open: string; close: string }[]>>
 
 const num = (v: unknown) => Number(v ?? 0)
-const minutes = (hhmm: string) => {
-  const [h, m] = hhmm.split(":").map(Number) as [number, number]
-  return h * 60 + m
-}
 
 /** Days from `fromDay` (inclusive) to `toDay` (exclusive), YYYY-MM-DD. */
 export function eachDay(fromDay: string, toDay: string): string[] {
@@ -38,16 +35,13 @@ export function eachDay(fromDay: string, toDay: string): string[] {
   return out
 }
 
-/** Minutes a branch is open on the given days, from its weekly hours. */
+/** Minutes a branch is open on the given days; no hours set = Mon–Sat 09–18 (K-053). */
 export function openMinutes(hours: WorkingHours, days: string[]): number {
   const perWeekday = new Map<number, number>()
   for (let w = 1; w <= 7; w++)
     perWeekday.set(
       w,
-      (hours[String(w)] ?? []).reduce(
-        (s, r) => s + Math.max(0, minutes(r.close) - minutes(r.open)),
-        0,
-      ),
+      openRanges(hours, w).reduce((s, r) => s + Math.max(0, r.end - r.start), 0),
     )
   return days.reduce((s, day) => {
     const js = new Date(`${day}T00:00:00Z`).getUTCDay()

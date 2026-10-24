@@ -102,7 +102,7 @@ Ayrıntı plan dosyasında.
 - ✅ Mantık: tahsilat tarihi ve ilk taksit günü klinik saat dilimiyle (`payment-dialogs.tsx`, `wallNow`/`instant`)
 - ✅ Randevu penceresinde boş saat çipleri (seçili ünit + hekim, `/appointments/busy`) + hekim varsayılanı (giriş yapan hekim); "Randevu ver"/"Yeni randevu" ilk boş saati kendisi seçer, akşam/kapalı günde sonraki açık güne geçer
 - ✅ Kayıtta otomatik ünit (diş "Ünit 1", vet "Muayene 1"); panelde günlük iş kartları (Bugünkü tahsilat, Alacak, Randevusuz tedavi / Bu hafta aşı, Yeni hasta); kısa yeni hasta/hayvan formu ("Diğer bilgiler" açılır) + yapışkan Kaydet bandı
-- 💤 Şube çalışma saatleri ekranı ertelendi (2026-10-24, kullanıcı: "standart kalsın"): herkes varsayılan Pzt–Cmt 09–18 ile çalışır; Pazar açık / akşamcı bir klinik çıkarsa yapılır. Not: rapordaki ünit doluluk oranı saat girilmeyince boş kalıyor (varsayılanı kullanmıyor)
+- 💤 Şube çalışma saatleri ekranı ertelendi (2026-10-24, kullanıcı: "standart kalsın"): herkes varsayılan Pzt–Cmt 09–18 ile çalışır; Pazar açık / akşamcı bir klinik çıkarsa yapılır. Rapordaki ünit doluluk oranı da varsayılan saatleri kullanır (`openMinutes`)
 - ✅ Mobilde takvim gün görünümü; vet dili ("koltuk" yok, hayvan + tür + sahip)
 
 ## Tanıtım sitesi + vitrin (K-047, K-048)
