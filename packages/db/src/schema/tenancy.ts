@@ -32,6 +32,12 @@ export type ClinicSettings = {
   aiAssistant?: boolean
   /** Veterinary: days before the due date a vaccine reminder is listed (K-046). Default 7. */
   vaccineReminderDays?: number
+  /** Days after an unanswered reminder before the patient is listed again (V2.1). Default 7. */
+  reminderRepeatDays?: number
+  /** Reminders before a row counts as "no answer" (V2.1). Default 2. */
+  reminderMaxCount?: number
+  /** Veterinary: service charged for an examination (K-051); null = none, unset = "Muayene". */
+  examCatalogId?: string | null
 }
 
 /** Weekly opening hours, keyed by ISO weekday 1 (Mon) .. 7 (Sun). Times are "HH:MM". */

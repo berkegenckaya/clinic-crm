@@ -56,6 +56,7 @@ export class ExportsController {
           kind: body.kind,
           ...(body.planId ? { planId: body.planId } : {}),
           ...(body.paymentId ? { paymentId: body.paymentId } : {}),
+          ...(body.recordId ? { recordId: body.recordId } : {}),
         },
       })
     })

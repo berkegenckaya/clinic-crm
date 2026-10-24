@@ -93,6 +93,18 @@ Randevu takvimi (hekim/ünit, sürükle-bırak, EXCLUDE çakışma koruması, re
 
 Ayrıntı plan dosyasında.
 
+## Kullanım kolaylığı turu (K-053) — sıradaki iş, diş + vet birlikte
+
+- ✅ Randevu: `arrived` ("Geldi") durumu + migration `0023_appointment_arrived`, brifingde tek tık "Geldi", panelde "Açık kalan randevular" kartı (dünden eskiler; Geldi/Gelmedi tek tık, `GET /appointments/open`), randevu panelinde "Tedavi gir"/"Muayene gir" + "Tahsilat al"
+- ✅ Hasta/hayvan kartı başlığı: Randevu ver + Tahsilat al öne, Dışa aktar/Sil "⋯" menüsüne (ortak `components/patient-actions.tsx`; telefonda Düzenle yalnız ikon); boş Randevular sekmesinde "Randevu ver"
+- ✅ Üst çubukta hızlı arama + Ctrl/Cmd+K (`components/panel/quick-search.tsx`): ad, telefon, dosya no (`#12` yalnız dosya no), vet'te sahip; Enter karta, satırda Randevu ver / Tahsilat al; son satır "Asistana sor"
+- ✅ Mantık: aynı hasta çakışma uyarısı (`patient: true`), İletişim "Sonraki iş günü" (şube çalışma saatlerine göre; yanıtta `day`)
+- ✅ Mantık: tahsilat tarihi ve ilk taksit günü klinik saat dilimiyle (`payment-dialogs.tsx`, `wallNow`/`instant`)
+- ✅ Randevu penceresinde boş saat çipleri (seçili ünit + hekim, `/appointments/busy`) + hekim varsayılanı (giriş yapan hekim); "Randevu ver"/"Yeni randevu" ilk boş saati kendisi seçer, akşam/kapalı günde sonraki açık güne geçer
+- ✅ Kayıtta otomatik ünit (diş "Ünit 1", vet "Muayene 1"); panelde günlük iş kartları (Bugünkü tahsilat, Alacak, Randevusuz tedavi / Bu hafta aşı, Yeni hasta); kısa yeni hasta/hayvan formu ("Diğer bilgiler" açılır) + yapışkan Kaydet bandı
+- 💤 Şube çalışma saatleri ekranı ertelendi (2026-10-24, kullanıcı: "standart kalsın"): herkes varsayılan Pzt–Cmt 09–18 ile çalışır; Pazar açık / akşamcı bir klinik çıkarsa yapılır. Not: rapordaki ünit doluluk oranı saat girilmeyince boş kalıyor (varsayılanı kullanmıyor)
+- ✅ Mobilde takvim gün görünümü; vet dili ("koltuk" yok, hayvan + tür + sahip)
+
 ## Tanıtım sitesi + vitrin (K-047, K-048)
 
 - ✅ Vitrin modu: `apps/web` `build:showcase` — API'siz, salt okunur panel, iki sahte klinikten yakalanmış yanıtlar (`pnpm showcase:seed` → `pnpm showcase:capture`), tarih kaydırma, normal build'e girmez.
@@ -109,6 +121,13 @@ Ayrıntı plan dosyasında.
 - ✅ **V0 Temel:** `clinics.vertical` + değişmezlik, `@ForVertical` guard, `/auth/me` vertical, kayıtta dikey + vet kataloğu, asistan filtresi, host'a göre marka ve teal tema, dikeye göre menü ve hasta kartı sekmeleri
 - ✅ **V1 Sahip–hayvan (K-045):** `clients`, `animal_profiles`, `patients.client_id` (sahip soyadı/telefonu kopya), Sahipler sayfaları, yeni hasta penceresi (sahip + hayvan), hasta seçici, sahibin birleşik hesabı, Hizmetler sekmesi (hızlı ekle + teklif). Açık kalanlar: sahip kartında işlem geçmişi (audit uç noktası yalnız hasta filtresi biliyor), tahsilatın hayvanlara otomatik dağıtımı, hatırlatma metinlerinde hayvan yerine sahibe hitap (V2 ile)
 - ✅ **V2 Aşılar (K-046):** `vaccine_types`, `vaccinations`, `/vaccinations/due`, `vaccine_due` hatırlatması, aşı karnesi baskısı, panel kartı, Klinik ayarları → Aşılar. Açık kalanlar: vet'te ticari ileti izni hâlâ hayvanın `patients` satırında (sahibe taşınmalı), asistanda aşı araçları (V4), otomatik gönderim (F3 kuyruk)
-- 💤 **V3 Muayene + reçete:** `clinical_visits` (SOAP + vital), kilo grafiği, `prescriptions`, baskılar
-- 💤 **V4 Demo + cila:** vet demo verisi, asistan sistem metni, Super Admin'de dikey sütunu ve filtresi, rapor terimleri, dosya türleri (röntgen/ultrason/fotoğraf)
-- 💤 Sonra: pet shop satışı, yatış/pansiyon, vet içe aktarma, HAYBİS, dişte veli/ödeyen için `clients`
+- **Veteriner geri bildirimi (2026-10-23)** — plan: `~/.claude/plans/veteriner-k-s-mlar-i-in-yeni-greedy-moth.md`. Sıra: V2.1 → V5 → V3+ → V6 → V7 → V4. Her faz öncesi tasarım turu.
+- ✅ **V2.1 Tekrar hatırlatma (K-049):** hatırlatılıp gelmeyen 7 gün sonra "Tekrar hatırlat"a düşer, en çok 2 kez, sonra "dönüş yok" (ayar: Klinik ayarları → Genel); aşılar + İletişim Gelmeyenler/Kontrol zamanı; migration yok
+- ✅ **V5 Aşı paketleri + ürün eşleme (K-050):** uygulama türü (aşı/parazit/ilaç/işlem), stok ürününe tür (Nobivac → karma), "Uygulama yap" önce ürün sorar, stoktan düşer (yetersizse uyarı), girişte lot + SKT; Klinik ayarları → Aşılar → Paketler (şablon, gün, pay), hayvan kartında "Paket sat" + paket kartı, uygulama açık kaleme bağlanır ("Paketten düş", ayrı ücret yok), açık kalemler aşı/İletişim vade listesinde, iptalde yapılanların payı kalır; migration `0020_vet_packages`
+- ✅ **V3a Muayene + reçete (K-051):** "Muayeneler" sekmesi (SOAP + vitaller, kilo grafiği), muayene ücreti otomatik (ayar: Hizmet kataloğu → Muayene ücreti), muayeneden reçete / uygulama / hizmet / kontrol randevusu, reçete (stoktan önerilir, düşmez), muayene raporu + A5 reçete baskısı; migration `0021_vet_visits`
+- ✅ **V3b Tahliller (K-052):** Klinik ayarları → Tahliller (hazır kedi/köpek panelleri, aralıklar düzenlenir, bağlı hizmet), hayvan kartında "Tahliller" sekmesi (tarih sütunlu karşılaştırma, ▲/▼, trend grafiği), **PDF/fotoğraf yüklenince AI değerleri forma doldurur** (kaydetmeden önce hekim kontrol eder), panel ücreti otomatik, muayeneden kısa yol, karşılaştırmalı baskı; migration `0022_vet_labs`
+- 💤 **V3c görüntü geçmişi** (öncesi kısa tasarım turu): dosya türleri röntgen/ultrason/fotoğraf, görüntü zaman çizelgesi + yan yana karşılaştırma, DICOM yükleme + küçük resim
+- 💤 **V6 Yatış / kafes:** `kennels`, `hospitalizations` (kafes başına tek aktif), tedavi çizelgesi (`hospitalization_orders` → saatli `hospitalization_doses`, yapıldı → stok), vitaller ve notlar, takvim günü × yatış ücreti (giriş ve çıkış günü dahil), sahibe `hospital_update` mesajı, kafes panosu (SSE), geciken doz bildirimi, taburcu baskısı
+- 💤 **V7 AI klinik destek:** ırk yatkınlıkları (yalnız tür + ırk modele gider, platform önbelleği), tahlil yorumu (olası tanılar + ek test önerisi, PII yok, kaydedilmez), asistan araçları `labResults`, `breedRisks`; KVKK + HUKUK notu
+- 💤 **V4 Demo + cila:** vet demo verisi (paket, yatış, tahlil dahil), asistan sistem metni, Super Admin'de dikey sütunu ve filtresi, rapor terimleri
+- 💤 Sonra: **sahip portalı** (mobil uyumlu web: aşı karnesi, paket, tahlil/rapor, yatış durumu, randevu; içinde sahiplere AI sohbet; telefon + OTP), **ilaç SKT takibi** (SKT'si yaklaşanlar, FEFO, lot tablosu), **röntgen cihazı entegrasyonu** (klasör ajanı / DICOM alıcısı, tam DICOM görüntüleyici), pet shop satışı, pansiyon, vet içe aktarma, HAYBİS, dişte veli/ödeyen için `clients`

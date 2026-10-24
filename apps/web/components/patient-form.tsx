@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { Controller, useForm } from "react-hook-form"
 import type { z } from "zod"
 import { patientSchema } from "@clinic/contracts"
-import { emptyToUndefined, TextField } from "@/components/form-field"
+import { emptyToUndefined, FormActions, MoreFields, TextField } from "@/components/form-field"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Field, FieldError, FieldGroup, FieldLabel, FieldSeparator } from "@/components/ui/field"
@@ -24,6 +24,17 @@ type In = z.input<typeof patientSchema>
 export type PatientFormValues = z.output<typeof patientSchema>
 
 const NONE = "__none"
+
+const REST_FIELDS = [
+  "email",
+  "birthDate",
+  "gender",
+  "nationalId",
+  "source",
+  "referredBy",
+  "address",
+  "notes",
+] as const satisfies readonly (keyof In)[]
 
 /** Stored E.164 → the national format people type ("0532 123 45 67"). */
 export function phoneForInput(e164: string | null): string | undefined {
@@ -56,12 +67,15 @@ export function patientDefaults(p: Patient): In {
 export function PatientForm({
   defaultValues,
   hasNationalId,
+  compact,
   submitLabel,
   onSubmit,
   onCancel,
 }: {
   defaultValues?: In
   hasNationalId?: boolean
+  /** New record: name and phone only, the rest behind "Diğer bilgiler" (K-053). */
+  compact?: boolean
   submitLabel: string
   onSubmit: (values: PatientFormValues, dirty: (keyof In)[]) => Promise<void>
   onCancel?: () => void
@@ -79,117 +93,135 @@ export function PatientForm({
     onSubmit(values, Object.keys(dirtyFields) as (keyof In)[]),
   )
 
+  const essentials = (
+    <FieldGroup className="grid gap-4 sm:grid-cols-2">
+      <TextField
+        label="Ad"
+        registration={register("firstName")}
+        error={errors.firstName}
+        autoComplete="off"
+      />
+      <TextField
+        label="Soyad"
+        registration={register("lastName")}
+        error={errors.lastName}
+        autoComplete="off"
+      />
+      <TextField
+        label="Telefon"
+        registration={register("phone", emptyToUndefined)}
+        error={errors.phone}
+        type="tel"
+        inputMode="tel"
+        placeholder="0532 123 45 67"
+      />
+    </FieldGroup>
+  )
+  const rest = (
+    <FieldGroup className="grid gap-4 sm:grid-cols-2">
+      <TextField
+        label="E-posta"
+        registration={register("email", emptyToUndefined)}
+        error={errors.email}
+        type="email"
+      />
+      <TextField
+        label="Doğum tarihi"
+        registration={register("birthDate", emptyToUndefined)}
+        error={errors.birthDate}
+        type="date"
+      />
+      <Controller
+        control={control}
+        name="gender"
+        render={({ field }) => (
+          <Field>
+            <FieldLabel htmlFor="f-gender">Cinsiyet</FieldLabel>
+            <Select
+              value={field.value ?? NONE}
+              onValueChange={(v) => field.onChange(v === NONE ? undefined : v)}
+            >
+              <SelectTrigger id="f-gender" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={NONE}>Belirtilmedi</SelectItem>
+                {Object.entries(GENDER_LABELS).map(([v, l]) => (
+                  <SelectItem key={v} value={v}>
+                    {l}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+        )}
+      />
+      <TextField
+        label="TC kimlik no"
+        registration={register("nationalId", emptyToUndefined)}
+        error={errors.nationalId}
+        inputMode="numeric"
+        maxLength={11}
+        autoComplete="off"
+        placeholder={hasNationalId ? "Kayıtlı · değiştirmek için yazın" : undefined}
+        description="Şifreli saklanır, ekranda gösterilmez."
+      />
+      <Controller
+        control={control}
+        name="source"
+        render={({ field }) => (
+          <Field>
+            <FieldLabel htmlFor="f-source">Bizi nereden buldu?</FieldLabel>
+            <Select
+              value={field.value ?? NONE}
+              onValueChange={(v) => field.onChange(v === NONE ? undefined : v)}
+            >
+              <SelectTrigger id="f-source" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={NONE}>Belirtilmedi</SelectItem>
+                {Object.entries(SOURCE_LABELS).map(([v, l]) => (
+                  <SelectItem key={v} value={v}>
+                    {l}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+        )}
+      />
+      <TextField
+        label="Yönlendiren"
+        registration={register("referredBy", emptyToUndefined)}
+        error={errors.referredBy}
+      />
+      <Field data-invalid={!!errors.address} className="sm:col-span-2">
+        <FieldLabel htmlFor="f-address">Adres</FieldLabel>
+        <Textarea id="f-address" rows={2} {...register("address", emptyToUndefined)} />
+        <FieldError errors={[errors.address]} />
+      </Field>
+      <Field data-invalid={!!errors.notes} className="sm:col-span-2">
+        <FieldLabel htmlFor="f-notes">Notlar</FieldLabel>
+        <Textarea id="f-notes" rows={3} {...register("notes", emptyToUndefined)} />
+        <FieldError errors={[errors.notes]} />
+      </Field>
+    </FieldGroup>
+  )
+  const restInvalid = REST_FIELDS.some((k) => errors[k])
+
   return (
     <form onSubmit={submit} noValidate className="grid gap-6">
-      <FieldGroup className="grid gap-4 sm:grid-cols-2">
-        <TextField
-          label="Ad"
-          registration={register("firstName")}
-          error={errors.firstName}
-          autoComplete="off"
-        />
-        <TextField
-          label="Soyad"
-          registration={register("lastName")}
-          error={errors.lastName}
-          autoComplete="off"
-        />
-        <TextField
-          label="Telefon"
-          registration={register("phone", emptyToUndefined)}
-          error={errors.phone}
-          type="tel"
-          inputMode="tel"
-          placeholder="0532 123 45 67"
-        />
-        <TextField
-          label="E-posta"
-          registration={register("email", emptyToUndefined)}
-          error={errors.email}
-          type="email"
-        />
-        <TextField
-          label="Doğum tarihi"
-          registration={register("birthDate", emptyToUndefined)}
-          error={errors.birthDate}
-          type="date"
-        />
-        <Controller
-          control={control}
-          name="gender"
-          render={({ field }) => (
-            <Field>
-              <FieldLabel htmlFor="f-gender">Cinsiyet</FieldLabel>
-              <Select
-                value={field.value ?? NONE}
-                onValueChange={(v) => field.onChange(v === NONE ? undefined : v)}
-              >
-                <SelectTrigger id="f-gender" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NONE}>Belirtilmedi</SelectItem>
-                  {Object.entries(GENDER_LABELS).map(([v, l]) => (
-                    <SelectItem key={v} value={v}>
-                      {l}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-          )}
-        />
-        <TextField
-          label="TC kimlik no"
-          registration={register("nationalId", emptyToUndefined)}
-          error={errors.nationalId}
-          inputMode="numeric"
-          maxLength={11}
-          autoComplete="off"
-          placeholder={hasNationalId ? "Kayıtlı · değiştirmek için yazın" : undefined}
-          description="Şifreli saklanır, ekranda gösterilmez."
-        />
-        <Controller
-          control={control}
-          name="source"
-          render={({ field }) => (
-            <Field>
-              <FieldLabel htmlFor="f-source">Bizi nereden buldu?</FieldLabel>
-              <Select
-                value={field.value ?? NONE}
-                onValueChange={(v) => field.onChange(v === NONE ? undefined : v)}
-              >
-                <SelectTrigger id="f-source" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NONE}>Belirtilmedi</SelectItem>
-                  {Object.entries(SOURCE_LABELS).map(([v, l]) => (
-                    <SelectItem key={v} value={v}>
-                      {l}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-          )}
-        />
-        <TextField
-          label="Yönlendiren"
-          registration={register("referredBy", emptyToUndefined)}
-          error={errors.referredBy}
-        />
-        <Field data-invalid={!!errors.address} className="sm:col-span-2">
-          <FieldLabel htmlFor="f-address">Adres</FieldLabel>
-          <Textarea id="f-address" rows={2} {...register("address", emptyToUndefined)} />
-          <FieldError errors={[errors.address]} />
-        </Field>
-        <Field data-invalid={!!errors.notes} className="sm:col-span-2">
-          <FieldLabel htmlFor="f-notes">Notlar</FieldLabel>
-          <Textarea id="f-notes" rows={3} {...register("notes", emptyToUndefined)} />
-          <FieldError errors={[errors.notes]} />
-        </Field>
-      </FieldGroup>
+      <div className="grid gap-4">
+        {essentials}
+        {compact ? (
+          <MoreFields hint="e-posta, doğum tarihi, TC no, adres, notlar…" invalid={restInvalid}>
+            {rest}
+          </MoreFields>
+        ) : (
+          rest
+        )}
+      </div>
 
       <FieldSeparator />
 
@@ -220,7 +252,7 @@ export function PatientForm({
         ))}
       </FieldGroup>
 
-      <div className="flex justify-end gap-2">
+      <FormActions>
         {onCancel ? (
           <Button type="button" variant="outline" onClick={onCancel}>
             Vazgeç
@@ -230,7 +262,7 @@ export function PatientForm({
           {isSubmitting ? <Spinner /> : null}
           {submitLabel}
         </Button>
-      </div>
+      </FormActions>
     </form>
   )
 }

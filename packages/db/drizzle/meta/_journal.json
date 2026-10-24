@@ -141,6 +141,34 @@
       "when": 1792590750492,
       "tag": "0019_vaccinations",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1792750967886,
+      "tag": "0020_vet_packages",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1792752594926,
+      "tag": "0021_vet_visits",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1792849520301,
+      "tag": "0022_vet_labs",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1792851710611,
+      "tag": "0023_appointment_arrived",
+      "breakpoints": true
     }
   ]
 }

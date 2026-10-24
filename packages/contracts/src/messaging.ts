@@ -57,6 +57,46 @@ export const AUDIENCE_VERTICALS: Partial<Record<MessageAudience, ClinicVertical[
  */
 export const COMMERCIAL_PURPOSES: ReadonlySet<MessagePurpose> = new Set(["recall", "birthday"])
 
+/**
+ * Lists about someone who should come back (V2.1): after a reminder, a row
+ * that is still open is listed again once `repeatDays` passed, up to
+ * `maxCount` reminders; then it counts as "no answer".
+ */
+export const REPEAT_AUDIENCES: ReadonlySet<MessageAudience> = new Set([
+  "no_show",
+  "recall",
+  "vaccines",
+])
+export const REMINDER_REPEAT_DAYS = 7
+export const REMINDER_MAX_COUNT = 2
+export const REMINDER_STATES = [
+  "pending",
+  "reminded",
+  "remind_again",
+  "scheduled",
+  "gave_up",
+] as const
+export type ReminderState = (typeof REMINDER_STATES)[number]
+
+export function reminderRule(settings: { reminderRepeatDays?: number; reminderMaxCount?: number }) {
+  return {
+    repeatDays: settings.reminderRepeatDays ?? REMINDER_REPEAT_DAYS,
+    maxCount: settings.reminderMaxCount ?? REMINDER_MAX_COUNT,
+  }
+}
+
+/** Where a row stands after its reminders; `scheduled` wins (an appointment is booked). */
+export function reminderState(
+  row: { count: number; lastAt: string | null; scheduled?: boolean },
+  rule: { repeatDays: number; maxCount: number },
+  now = Date.now(),
+): ReminderState {
+  if (row.scheduled) return "scheduled"
+  if (!row.count || !row.lastAt) return "pending"
+  if (now - Date.parse(row.lastAt) < rule.repeatDays * 86_400_000) return "reminded"
+  return row.count >= rule.maxCount ? "gave_up" : "remind_again"
+}
+
 /** Placeholders a template may use; the values come with each recipient. */
 export const MESSAGE_VARIABLES = {
   ad: "Hastanın adı",
@@ -231,10 +271,16 @@ export type AudienceRow = {
   consent: boolean
   /** A message for this related record (or, without one, in 7 days) already sent/prepared. */
   lastMessageAt: string | null
+  /** Messages counted for `lastMessageAt`. */
+  reminderCount: number
+  /** Repeat rule (V2.1) for no-show, recall and vaccine lists; otherwise pending/reminded. */
+  reminderState: ReminderState
 }
 
 export type MessageAudienceResult = {
   audience: MessageAudience
+  /** "tomorrow" list: the next working day it covers (YYYY-MM-DD, K-053). */
+  day?: string
   purpose: MessagePurpose
   commercial: boolean
   rows: AudienceRow[]

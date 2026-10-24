@@ -1,12 +1,23 @@
 "use client"
 
 import { useQuery } from "@tanstack/react-query"
-import { CalendarDays } from "lucide-react"
+import { CalendarDays, CalendarPlus } from "lucide-react"
 import Link from "next/link"
 import { useState } from "react"
+import { BookAppointmentDialog } from "@/components/appointment-dialog"
+import type { PickedPatient } from "@/components/patient-picker"
 import { Badge } from "@/components/ui/badge"
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
+import { Button } from "@/components/ui/button"
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty"
 import { Skeleton } from "@/components/ui/skeleton"
+import { useCan } from "@/hooks/use-me"
 import { api, qs } from "@/lib/api"
 import { addDays, formatDayTitle, STATUS_LABELS, timeOf, toDateParam, wall } from "@/lib/calendar"
 import type { Appointment } from "@/lib/types"
@@ -29,9 +40,17 @@ export function usePatientAppointments(patientId: string, enabled = true) {
   return { list, now }
 }
 
-/** The list, newest first. */
-export function PatientAppointments({ patientId }: { patientId: string }) {
+/** The list, newest first; empty, it offers "Randevu ver" for `patient`. */
+export function PatientAppointments({
+  patientId,
+  patient,
+}: {
+  patientId: string
+  patient?: PickedPatient
+}) {
   const { list, now } = usePatientAppointments(patientId)
+  const canBook = useCan("appointments.write")
+  const [booking, setBooking] = useState(false)
 
   if (list.isPending) return <Skeleton className="h-32" />
   if (!list.data?.length) {
@@ -44,6 +63,16 @@ export function PatientAppointments({ patientId }: { patientId: string }) {
           <EmptyTitle>Randevu yok</EmptyTitle>
           <EmptyDescription>Bu hastanın kayıtlı randevusu bulunmuyor.</EmptyDescription>
         </EmptyHeader>
+        {patient && canBook ? (
+          <EmptyContent>
+            <Button onClick={() => setBooking(true)}>
+              <CalendarPlus /> Randevu ver
+            </Button>
+          </EmptyContent>
+        ) : null}
+        {booking && patient ? (
+          <BookAppointmentDialog patient={patient} onClose={() => setBooking(false)} />
+        ) : null}
       </Empty>
     )
   }

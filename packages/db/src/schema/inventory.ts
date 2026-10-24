@@ -3,6 +3,7 @@ import {
   bigint,
   boolean,
   check,
+  date,
   foreignKey,
   index,
   numeric,
@@ -26,6 +27,7 @@ export const INVENTORY_CATEGORIES = [
   "medicine",
   "hygiene",
   "equipment",
+  "vaccine",
   "other",
 ] as const
 export type InventoryCategory = (typeof INVENTORY_CATEGORIES)[number]
@@ -55,6 +57,12 @@ export const inventoryItems = app.table(
     supplier: text("supplier"),
     code: text("code"),
     notes: text("notes"),
+    /**
+     * Veterinary: the application type the product is given as (V5, K-050),
+     * e.g. Nobivac Tricat → "Karma (kedi)". FK `inventory_items_vaccine_type_fk`
+     * is hand-written in 0020 (vaccine_types lives in veterinary.ts).
+     */
+    vaccineTypeId: uuid("vaccine_type_id"),
     isActive: boolean("is_active").notNull().default(true),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -64,7 +72,7 @@ export const inventoryItems = app.table(
     index("inventory_items_clinic_id_name_idx").on(t.clinicId, t.name),
     check(
       "inventory_items_category_check",
-      sql`${t.category} in ('consumable', 'restorative', 'endodontic', 'implant', 'prosthetic', 'medicine', 'hygiene', 'equipment', 'other')`,
+      sql`${t.category} in ('consumable', 'restorative', 'endodontic', 'implant', 'prosthetic', 'medicine', 'hygiene', 'equipment', 'vaccine', 'other')`,
     ),
     check("inventory_items_min_stock_check", sql`${t.minStock} >= 0`),
     check("inventory_items_unit_cost_check", sql`${t.unitCost} is null or ${t.unitCost} >= 0`),
@@ -91,6 +99,14 @@ export const inventoryMovements = app.table(
     /** The performed treatment line that used it. */
     planItemId: uuid("plan_item_id"),
     expenseId: uuid("expense_id"),
+    /** Purchases: batch and expiry date (V5, K-050). */
+    lotNo: text("lot_no"),
+    expiresOn: date("expires_on"),
+    /**
+     * The vaccination / application that used it (K-050); the row goes with
+     * it. FK `inventory_movements_vaccination_fk` is hand-written in 0020.
+     */
+    vaccinationId: uuid("vaccination_id"),
     note: text("note"),
     memberId: uuid("member_id"),
     createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
@@ -119,6 +135,9 @@ export const inventoryMovements = app.table(
     }).onDelete("set null"),
     index("inventory_movements_item_id_idx").on(t.itemId, t.createdAt),
     index("inventory_movements_clinic_id_created_at_idx").on(t.clinicId, t.createdAt),
+    index("inventory_movements_vaccination_id_idx")
+      .on(t.vaccinationId)
+      .where(sql`vaccination_id is not null`),
     index("inventory_movements_plan_item_id_idx")
       .on(t.planItemId)
       .where(sql`plan_item_id is not null`),

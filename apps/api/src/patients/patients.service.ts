@@ -170,7 +170,7 @@ export class PatientsService {
   }
 
   /**
-   * Turkish-aware search over name and phone (trigram index), newest first,
+   * Turkish-aware search over name, phone and file no (trigram index), newest first,
    * cursor = id of the last row (UUIDv7 ids sort by creation time), or a
    * numbered `page` with the total match count for page links.
    */
@@ -188,14 +188,22 @@ export class PatientsService {
           const like = (col: unknown) =>
             sql`${col} like '%' || app.normalize_search(${term}) || '%'`
           // An animal is also found by its owner's name or phone (K-045).
-          conditions.push(
+          const text =
             actor.type === "user" && actor.vertical === "vet"
               ? or(
                   like(patients.searchText),
                   sql`exists (select 1 from ${clients} where ${clients.id} = ${patients.clientId}
                        and ${like(clients.searchText)})`,
                 )!
-              : like(patients.searchText),
+              : like(patients.searchText)
+          // A short number is also a file no; "#12" is only a file no (K-053).
+          const fileNo = /^#?\d{1,12}$/.test(input.q) ? Number(input.q.replace("#", "")) : null
+          conditions.push(
+            fileNo === null
+              ? text
+              : input.q.startsWith("#")
+                ? eq(patients.fileNo, fileNo)
+                : or(text, eq(patients.fileNo, fileNo))!,
           )
         }
         const select = () =>

@@ -1,8 +1,8 @@
 "use client"
 
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import type { Species, Vaccination } from "@clinic/contracts"
-import { BellOff, MoreHorizontal, Pencil, Printer, Syringe, Trash2 } from "lucide-react"
+import type { PatientPackage, Species, Vaccination } from "@clinic/contracts"
+import { BellOff, MoreHorizontal, Package, Pencil, Printer, Syringe, Trash2 } from "lucide-react"
 import { useState } from "react"
 import { toast } from "sonner"
 import {
@@ -47,6 +47,15 @@ import { errorMessage } from "@/lib/errors"
 import { formatDate } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { daysFromToday, doseText, dueText } from "@/lib/vet"
+import { INVENTORY_KEY } from "@/lib/inventory"
+import {
+  CancelPackageDialog,
+  PackageCard,
+  packagesKey,
+  SellPackageDialog,
+  useCanSellPackages,
+  usePatientPackages,
+} from "./animal-packages"
 import { VaccinationDialog, type VaccinationBody } from "./vaccination-dialog"
 
 /** Due within this many days counts as "yaklaşıyor". */
@@ -142,7 +151,7 @@ export function VaccinationsOverview({
   )
 }
 
-/** Hayvan kartı → "Aşılar" (K-046). */
+/** Hayvan kartı → "Aşılar" (K-046), with sold packages on top (K-050). */
 export function AnimalVaccinations({
   patientId,
   species,
@@ -153,8 +162,16 @@ export function AnimalVaccinations({
   const queryClient = useQueryClient()
   const canWrite = useCan("clinical.write")
   const list = useVaccinations(patientId)
+  const packages = usePatientPackages(patientId)
+  const canSell = useCanSellPackages()
   const [dialog, setDialog] = useState<{ editing?: Vaccination } | null>(null)
   const [deleting, setDeleting] = useState<Vaccination | null>(null)
+  const [selling, setSelling] = useState(false)
+  const [cancelling, setCancelling] = useState<PatientPackage | null>(null)
+  // Finished packages stay listed under the active ones.
+  const shownPackages = (packages.data ?? []).filter(
+    (p) => p.status === "active" || p.items.some((i) => i.vaccinationId),
+  )
   const rows = list.data ?? []
   const dues = openDues(rows)
   const late = dues.filter((v) => daysFromToday(v.nextDueOn!) < 0)
@@ -170,6 +187,8 @@ export function AnimalVaccinations({
       return false
     } finally {
       await queryClient.invalidateQueries({ queryKey: vaccinationsKey(patientId) })
+      queryClient.invalidateQueries({ queryKey: packagesKey(patientId) })
+      queryClient.invalidateQueries({ queryKey: INVENTORY_KEY })
       queryClient.invalidateQueries({ queryKey: ["vaccinations", "due"] })
       // A charged shot is a service line and a debt.
       queryClient.invalidateQueries({ queryKey: ["clinical", patientId] })
@@ -182,13 +201,16 @@ export function AnimalVaccinations({
   const save = (body: VaccinationBody) => {
     const editing = dialog?.editing
     if (!editing)
-      return run(() => api.post(`/patients/${patientId}/vaccinations`, body), "Aşı kaydedildi")
+      return run(() => api.post(`/patients/${patientId}/vaccinations`, body), "Uygulama kaydedildi")
     // The dialog leaves the vaccine and the charge out when editing.
-    return run(() => api.patch(`/vaccinations/${editing.id}`, body), "Aşı kaydı güncellendi")
+    return run(() => api.patch(`/vaccinations/${editing.id}`, body), "Kayıt güncellendi")
   }
 
   return (
     <div className="grid gap-4">
+      {shownPackages.map((p) => (
+        <PackageCard key={p.id} pkg={p} onCancel={canWrite ? () => setCancelling(p) : undefined} />
+      ))}
       <Card>
         <CardHeader>
           <CardTitle>Aşı takvimi</CardTitle>
@@ -219,9 +241,14 @@ export function AnimalVaccinations({
                 <Printer /> Karne yazdır
               </a>
             </Button>
+            {canSell ? (
+              <Button variant="outline" size="sm" onClick={() => setSelling(true)}>
+                <Package /> Paket sat
+              </Button>
+            ) : null}
             {canWrite ? (
               <Button size="sm" onClick={() => setDialog({})}>
-                <Syringe /> Aşı yap
+                <Syringe /> Uygulama yap
               </Button>
             ) : null}
           </CardAction>
@@ -247,6 +274,16 @@ export function AnimalVaccinations({
                   <TableRow key={v.id} className={cn(v.superseded && "text-muted-foreground")}>
                     <TableCell className="whitespace-normal">
                       <span className="font-medium">{v.name}</span>
+                      {v.package ? (
+                        <Badge variant="outline" className="ml-2 font-normal">
+                          <Package /> Paketten
+                        </Badge>
+                      ) : null}
+                      {v.inventoryItemName && v.inventoryItemName !== v.name ? (
+                        <span className="block text-xs text-muted-foreground">
+                          {v.inventoryItemName}
+                        </span>
+                      ) : null}
                       <span className="block text-xs text-muted-foreground md:hidden">
                         {[doseText(v), v.lotNo].filter(Boolean).join(" · ")}
                       </span>
@@ -311,8 +348,8 @@ export function AnimalVaccinations({
                 </EmptyMedia>
                 <EmptyTitle>Henüz aşı kaydı yok</EmptyTitle>
                 <EmptyDescription>
-                  Aşı yapınca sonraki doz tarihi hesaplanır ve zamanı gelince hatırlatma listesine
-                  düşer.
+                  Uygulama yapınca sonraki doz tarihi hesaplanır ve zamanı gelince hatırlatma
+                  listesine düşer.
                 </EmptyDescription>
               </EmptyHeader>
             </Empty>
@@ -325,6 +362,7 @@ export function AnimalVaccinations({
           key={dialog.editing?.id ?? "new"}
           species={species}
           history={rows}
+          packages={packages.data}
           editing={dialog.editing}
           onClose={() => setDialog(null)}
           onSave={save}
@@ -335,8 +373,9 @@ export function AnimalVaccinations({
           <AlertDialogHeader>
             <AlertDialogTitle>“{deleting?.name}” kaydı silinsin mi?</AlertDialogTitle>
             <AlertDialogDescription>
-              Yanlış girilen kayıtlar için. Ücretlendirildiyse hizmet iptal edilir; aynı aşının
-              önceki dozunun hatırlatması yeniden açılır.
+              Yanlış girilen kayıtlar için. Ücretlendirildiyse hizmet iptal edilir, stoktan düştüyse
+              geri eklenir, paketten düştüyse paket kalemi yeniden açılır; aynı aşının önceki
+              dozunun hatırlatması yeniden açılır.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -353,6 +392,22 @@ export function AnimalVaccinations({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      {selling ? (
+        <SellPackageDialog
+          species={species}
+          onClose={() => setSelling(false)}
+          onSell={(body) =>
+            run(() => api.post(`/patients/${patientId}/packages`, body), "Paket satıldı")
+          }
+        />
+      ) : null}
+      <CancelPackageDialog
+        pkg={cancelling}
+        onClose={() => setCancelling(null)}
+        onConfirm={(p) =>
+          run(() => api.post(`/patient-packages/${p.id}/cancel`), "Paket iptal edildi")
+        }
+      />
     </div>
   )
 }

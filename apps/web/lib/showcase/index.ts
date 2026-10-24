@@ -56,7 +56,11 @@ function revive(text: string): Captured {
   }) as Captured
   // What was in the future on the capture day may be in the past now, and back.
   const now = Date.now()
+  // Captures older than K-053 lack the animal and owner on appointment rows.
+  const byId = new Map((data.lists.patients ?? []).map((p) => [p.id, p]))
   for (const a of data.lists.appointments ?? []) {
+    a.animal ??= byId.get(a.patientId)?.animal ?? null
+    a.owner ??= byId.get(a.patientId)?.owner ?? null
     if (a.status === "scheduled" && Date.parse(a.endsAt) < now)
       a.status = a.id.endsWith("7") ? "no_show" : "completed"
     else if ((a.status === "completed" || a.status === "no_show") && Date.parse(a.startsAt) > now)
@@ -109,14 +113,17 @@ const ROUTES: [RegExp, Handler][] = [
   [
     /^\/patients$/,
     (d, _, q) => {
+      const fileNo = /^#\d+$/.test(q.get("q") ?? "") ? Number(q.get("q")!.slice(1)) : null
       const rows = d.lists.patients!.filter((p) =>
-        matches(
-          q.get("q"),
-          `${p.firstName} ${p.lastName}`,
-          p.fileNo,
-          p.phoneE164,
-          p.owner?.firstName,
-        ),
+        fileNo !== null
+          ? p.fileNo === fileNo
+          : matches(
+              q.get("q"),
+              `${p.firstName} ${p.lastName}`,
+              p.fileNo,
+              p.phoneE164,
+              p.owner?.firstName,
+            ),
       )
       return paged(rows, q)
     },
@@ -240,19 +247,25 @@ function briefing(d: Captured): AssistantBriefing {
       total: todays.length,
       done: todays.filter((a) => a.status === "completed").length,
       noShow: todays.filter((a) => a.status === "no_show").length,
-      waiting: todays.filter((a) => a.status === "scheduled").length,
+      waiting: todays.filter((a) => a.status === "scheduled" || a.status === "arrived").length,
     },
     appointments: todays.map((a) => {
       const anamnesis = body<{ data: never } | null>(`/patients/${a.patientId}/anamnesis`)
       const account = body<{ summary: { balance: number } }>(`/patients/${a.patientId}/account`)
       return {
         id: a.id,
+        version: a.version,
         startsAt: a.startsAt,
         endsAt: a.endsAt,
         status: a.status,
         title: a.title,
         doctorName: a.doctorName,
-        patient: { id: a.patientId, ...a.patient },
+        patient: {
+          id: a.patientId,
+          ...a.patient,
+          animal: a.animal ?? null,
+          owner: a.owner ?? null,
+        },
         anamnesis: anamnesis?.data ?? null,
         balance: Math.max(0, account?.summary.balance ?? 0),
         overdue: null,

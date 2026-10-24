@@ -193,6 +193,25 @@ export class FilesService {
     })
   }
 
+  /**
+   * The bytes of an uploaded file of this patient, for a server-side reader
+   * (lab document → AI, K-052). Null when it is not there; larger than
+   * `limit.bytes` throws `limit.code`. The caller records what it does with it.
+   */
+  content(
+    actor: ClinicScopedActor,
+    id: string,
+    patientId: string,
+    limit: { bytes: number; code: string },
+  ) {
+    return this.db.tx(actor, async (tx) => {
+      const row = await this.get(tx, id).catch(() => null)
+      if (row?.patientId !== patientId || row.status !== "ready") return null
+      if (row.sizeBytes > limit.bytes) throw badRequest(limit.code)
+      return { mimeType: row.mimeType, data: await this.storage.bytes(row.s3Key) }
+    })
+  }
+
   // --- helpers ----------------------------------------------------------------
 
   private async assertPatient(tx: Tx, patientId: string) {

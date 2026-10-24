@@ -5,7 +5,7 @@ import { useState } from "react"
 import { Controller, useWatch, type UseFormReturn } from "react-hook-form"
 import type { z } from "zod"
 import { SPECIES, type animalSchema } from "@clinic/contracts"
-import { emptyToUndefined, TextField } from "@/components/form-field"
+import { emptyToUndefined, MoreFields, TextField } from "@/components/form-field"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -135,14 +135,21 @@ function AlertsInput({ value, onChange }: { value: string[]; onChange: (v: strin
 }
 
 /** Animal fields of the new-animal dialog and the edit sheet (K-045). */
-export function AnimalFields({ form }: { form: UseFormReturn<AnimalIn, unknown, AnimalValues> }) {
+export function AnimalFields({
+  form,
+  compact,
+}: {
+  form: UseFormReturn<AnimalIn, unknown, AnimalValues>
+  /** New animal: name and species only, the rest behind "Diğer bilgiler" (K-053). */
+  compact?: boolean
+}) {
   const { register, control, formState, setValue } = form
   const { errors } = formState
   const species = useWatch({ control, name: "species" })
   const [age, setAge] = useState("")
 
-  return (
-    <div className="grid gap-4 sm:grid-cols-2">
+  const essentials = (
+    <>
       <TextField
         label="Adı"
         registration={register("name")}
@@ -171,6 +178,10 @@ export function AnimalFields({ form }: { form: UseFormReturn<AnimalIn, unknown, 
           </Field>
         )}
       />
+    </>
+  )
+  const rest = (
+    <>
       <TextField
         label="Irk"
         registration={register("breed", emptyToUndefined)}
@@ -288,6 +299,25 @@ export function AnimalFields({ form }: { form: UseFormReturn<AnimalIn, unknown, 
         <Textarea id="f-notes" rows={2} {...register("notes", emptyToUndefined)} />
         <FieldError errors={[errors.notes]} />
       </Field>
+    </>
+  )
+
+  if (!compact)
+    return (
+      <div className="grid gap-4 sm:grid-cols-2">
+        {essentials}
+        {rest}
+      </div>
+    )
+  const restInvalid = (["breed", "color", "birthDate", "microchipNo", "notes"] as const).some(
+    (k) => errors[k],
+  )
+  return (
+    <div className="grid gap-4">
+      <div className="grid gap-4 sm:grid-cols-2">{essentials}</div>
+      <MoreFields hint="ırk, cinsiyet, yaş, mikroçip, uyarılar…" invalid={restInvalid}>
+        <div className="grid gap-4 sm:grid-cols-2">{rest}</div>
+      </MoreFields>
     </div>
   )
 }

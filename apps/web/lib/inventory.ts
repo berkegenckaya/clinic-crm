@@ -20,6 +20,7 @@ export const INVENTORY_CATEGORY_LABELS: Record<InventoryCategory, string> = {
   medicine: "İlaç / anestezi",
   hygiene: "Hijyen / sterilizasyon",
   equipment: "Alet / ekipman",
+  vaccine: "Aşı",
   other: "Diğer",
 }
 

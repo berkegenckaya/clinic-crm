@@ -381,7 +381,7 @@ function AppointmentRow({
         </Badge>
       ) : null}
       <RowActions patient={a.patient} phone={a.patient.phoneE164}>
-        {canWrite && a.status === "scheduled" ? (
+        {canWrite && (a.status === "scheduled" || a.status === "arrived") ? (
           <>
             <DropdownMenuItem onSelect={() => void mark("completed")}>
               <Check /> Geldi

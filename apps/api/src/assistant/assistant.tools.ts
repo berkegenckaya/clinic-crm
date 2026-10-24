@@ -25,6 +25,9 @@ import {
   type AssistantStock,
   type Permission,
   REPORT_KINDS,
+  freeStarts,
+  hhmm,
+  openRanges,
 } from "@clinic/contracts"
 import type { ClinicScopedActor } from "../common/actor.js"
 import { badRequest } from "../common/errors.js"
@@ -39,7 +42,6 @@ import { ReportsService } from "../reports/reports.service.js"
 import { InventoryService } from "../inventory/inventory.service.js"
 import { TenancyService } from "../tenancy/tenancy.service.js"
 import { AssistantActions } from "./assistant.actions.js"
-import { freeStarts, hhmm, openRanges } from "./slots.js"
 import { addDays, dayStart, daysBetween, lira, localTime } from "./time.js"
 
 const day = z.iso.date().describe("Takvim günü, YYYY-AA-GG")

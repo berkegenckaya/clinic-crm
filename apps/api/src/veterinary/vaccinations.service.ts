@@ -4,6 +4,8 @@ import {
   addCalendarDays,
   DEFAULT_VACCINE_TYPES,
   nextDueDate,
+  reminderRule,
+  reminderState,
   suggestDose,
   type DueVaccination,
   type DueVaccinations,
@@ -14,11 +16,16 @@ import {
   type Vaccination,
   type VaccinationInput,
   type VaccineType,
+  type VaccineKind,
   type VaccineTypeInput,
 } from "@clinic/contracts"
 import {
+  clinicalVisits,
   clinics,
+  inventoryItems,
   memberships,
+  patientPackageItems,
+  patientPackages,
   patients,
   treatmentCatalog,
   treatmentPlanItems,
@@ -33,10 +40,14 @@ import { AuditService } from "../audit/audit.service.js"
 import { ClinicalService } from "../clinical/clinical.service.js"
 import { DbService, type Tx } from "../db/db.service.js"
 import { today } from "../finance/finance.service.js"
+import { InventoryService } from "../inventory/inventory.service.js"
+import { openDuesSql } from "./open-dues.sql.js"
+import { PackagesService } from "./packages.service.js"
 
 const typeColumns = {
   id: vaccineTypes.id,
   name: vaccineTypes.name,
+  kind: vaccineTypes.kind,
   species: vaccineTypes.species,
   seriesDoses: vaccineTypes.seriesDoses,
   seriesIntervalDays: vaccineTypes.seriesIntervalDays,
@@ -79,6 +90,8 @@ export class VaccinationsService {
     private readonly db: DbService,
     private readonly audit: AuditService,
     private readonly clinical: ClinicalService,
+    private readonly inventory: InventoryService,
+    private readonly packages: PackagesService,
   ) {}
 
   // --- vaccine types ------------------------------------------------------------
@@ -145,7 +158,15 @@ export class VaccinationsService {
         })
       })
     } catch (e) {
-      if (isForeignKeyViolation(e, "vaccinations_type_fk")) throw conflict("VACCINE_TYPE_IN_USE")
+      if (
+        [
+          "vaccinations_type_fk",
+          "inventory_items_vaccine_type_fk",
+          "package_template_items_type_fk",
+          "patient_package_items_type_fk",
+        ].some((fk) => isForeignKeyViolation(e, fk))
+      )
+        throw conflict("VACCINE_TYPE_IN_USE")
       throw e
     }
   }
@@ -161,8 +182,10 @@ export class VaccinationsService {
 
   /**
    * Records a shot. Dose and next date default from the type and the
-   * animal's previous shot; with `charge` the type's service is added as
-   * performed, in the same transaction.
+   * animal's previous shot. A stock product brings its type and is taken out
+   * of stock (K-050). With `fromPackage` the shot fills the animal's open
+   * package item of that type and is not charged; otherwise `charge` adds the
+   * type's service as performed, in the same transaction.
    */
   create(actor: ClinicScopedActor, patientId: string, input: VaccinationInput) {
     return this.db.tx(actor, async (tx) => {
@@ -171,15 +194,20 @@ export class VaccinationsService {
       const givenOn = input.givenOn ?? day
       if (givenOn > day) throw badRequest("INVALID_DATE")
 
+      const product = input.inventoryItemId
+        ? await this.inventory.itemIn(tx, actor, input.inventoryItemId)
+        : undefined
+      if (input.inventoryItemId && !product?.isActive) throw badRequest("INVALID_INVENTORY_ITEM")
+      const typeId = input.vaccineTypeId ?? (input.name ? null : product?.vaccineTypeId)
       let type: typeof vaccineTypes.$inferSelect | undefined
-      if (input.vaccineTypeId) {
+      if (typeId) {
         ;[type] = await tx
           .select()
           .from(vaccineTypes)
-          .where(and(eq(vaccineTypes.id, input.vaccineTypeId), eq(vaccineTypes.isActive, true)))
+          .where(and(eq(vaccineTypes.id, typeId), eq(vaccineTypes.isActive, true)))
         if (!type) throw badRequest("INVALID_VACCINE_TYPE")
       }
-      const name = type?.name ?? input.name!
+      const name = type?.name ?? input.name ?? product!.name
       const seriesDoses = type?.seriesDoses ?? 1
       const [previous] = await tx
         .select({ dose: vaccinations.dose })
@@ -198,9 +226,18 @@ export class VaccinationsService {
             : null
       if (nextDueOn !== null && nextDueOn <= givenOn) throw badRequest("INVALID_DATE")
       const doctorId = input.doctorId ?? actor.membershipId
+      if (input.visitId) {
+        const [visit] = await tx
+          .select({ patientId: clinicalVisits.patientId })
+          .from(clinicalVisits)
+          .where(eq(clinicalVisits.id, input.visitId))
+        if (visit?.patientId !== patientId) throw badRequest("INVALID_VISIT")
+      }
 
+      const packageItem =
+        input.fromPackage && type ? await this.packages.openItem(tx, patientId, type.id) : null
       const item =
-        input.charge && type?.catalogId
+        !packageItem && input.charge && type?.catalogId
           ? await this.clinical.addServiceIn(tx, actor, patientId, {
               catalogId: type.catalogId,
               doctorId,
@@ -218,21 +255,31 @@ export class VaccinationsService {
           givenOn,
           nextDueOn,
           lotNo: input.lotNo || null,
+          expiresOn: input.expiresOn ?? null,
           manufacturer: input.manufacturer || null,
           notes: input.notes || null,
           doctorId,
           planItemId: item?.id ?? null,
+          inventoryItemId: product?.id ?? null,
+          visitId: input.visitId ?? null,
           createdBy: actor.userId,
         })
         .returning()
         .catch(invalidDoctor)
       await this.settle(tx, v!)
+      if (product)
+        await this.inventory.useForVaccination(tx, actor, {
+          itemId: product.id,
+          quantity: input.quantity ?? 1,
+          vaccinationId: v!.id,
+        })
+      if (packageItem) await this.packages.fill(tx, packageItem, v!.id)
       await this.audit.record(tx, actor, {
         action: "vaccination.create",
         entityType: "vaccination",
         entityId: v!.id,
         patientId,
-        meta: { charged: !!item },
+        meta: { charged: !!item, fromPackage: !!packageItem, stock: !!product },
       })
       return (await this.rows(tx, eq(vaccinations.id, v!.id)))[0]!
     })
@@ -254,6 +301,7 @@ export class VaccinationsService {
           nextDueOn,
           dose,
           lotNo: input.lotNo === undefined ? undefined : input.lotNo || null,
+          expiresOn: input.expiresOn,
           manufacturer: input.manufacturer === undefined ? undefined : input.manufacturer || null,
           notes: input.notes === undefined ? undefined : input.notes || null,
           doctorId: input.doctorId,
@@ -273,7 +321,10 @@ export class VaccinationsService {
     })
   }
 
-  /** A shot recorded by mistake: its charge is cancelled and the previous dose reminds again. */
+  /**
+   * A shot recorded by mistake: its charge is cancelled, its stock comes back
+   * and its package item reopens (FK cascades), the previous dose reminds again.
+   */
   remove(actor: ClinicScopedActor, id: string) {
     return this.db.tx(actor, async (tx) => {
       const v = await this.row(tx, id)
@@ -285,7 +336,9 @@ export class VaccinationsService {
         if (item?.status === "done")
           await this.clinical.updateItemIn(tx, actor, v.planItemId, { status: "cancelled" })
       }
+      const filled = await this.packages.filledBy(tx, id)
       await tx.delete(vaccinations).where(eq(vaccinations.id, id))
+      await this.packages.refresh(tx, filled)
       await this.settle(tx, v)
       await this.audit.record(tx, actor, {
         action: "vaccination.delete",
@@ -304,54 +357,64 @@ export class VaccinationsService {
   due(actor: ClinicScopedActor, input: ListDueVaccinationsInput): Promise<DueVaccinations> {
     return this.db.tx(actor, async (tx) => {
       const [clinic] = await tx
-        .select({ name: clinics.name, tz: clinics.timezone })
+        .select({ name: clinics.name, tz: clinics.timezone, settings: clinics.settings })
         .from(clinics)
         .where(eq(clinics.id, actor.clinicId))
       const day = today(clinic!.tz)
+      const rule = reminderRule(clinic!.settings)
       const ranges = {
         overdue: [addCalendarDays(day, -OVERDUE_DAYS), addCalendarDays(day, -1)],
         week: [day, addCalendarDays(day, WEEK)],
         month: [day, addCalendarDays(day, MONTH)],
         all: [addCalendarDays(day, -OVERDUE_DAYS), addCalendarDays(day, MONTH)],
       } as const
-      const filters: SQL[] = [
-        sql`v.next_due_on is not null and v.superseded_by is null`,
-        sql`p.deleted_at is null and a.deceased_at is null`,
-      ]
+      const span = { ...ranges, remind_again: ranges.all }
+      const filters: SQL[] = [sql`p.deleted_at is null and a.deceased_at is null`]
       if (input.species) filters.push(sql`a.species = ${input.species}`)
       if (input.q)
         filters.push(sql`(p.search_text like '%' || app.normalize_search(${input.q}) || '%'
           or c.search_text like '%' || app.normalize_search(${input.q}) || '%')`)
-      const from = sql`app.vaccinations v
+      const from = sql`${openDuesSql} v
         join app.patients p on p.id = v.patient_id
         left join app.animal_profiles a on a.patient_id = p.id
-        left join app.clients c on c.id = p.client_id and c.deleted_at is null`
+        left join app.clients c on c.id = p.client_id and c.deleted_at is null
+        left join lateral (select count(*)::int as n, max(m.created_at) as at from app.messages m
+          where m.related_id = v.id and m.purpose = 'vaccine_due'
+            and m.status in ('prepared', 'queued', 'sent')) rm on true
+        left join lateral (select min(ap.starts_at) as at from app.appointments ap
+          where ap.patient_id = p.id and ap.status in ('scheduled', 'arrived')
+            and ap.starts_at >= now()) na on true`
+      // The same rule as reminderState (V2.1), in SQL for the tab and its order.
+      const waited = sql`rm.at < now() - make_interval(days => ${rule.repeatDays})`
+      const remindAgain = sql`(na.at is null and rm.n between 1 and ${rule.maxCount - 1} and ${waited})`
+      const reminded = sql`(na.at is null and rm.n > 0 and not ${waited})`
       const base = sql.join(filters, sql` and `)
       const between = ([a, b]: readonly [string, string]) =>
         sql`v.next_due_on between ${a}::date and ${b}::date`
-      const range = ranges[input.window]
+      const range = span[input.window]
+      const only = input.window === "remind_again" ? sql` and ${remindAgain}` : sql``
 
-      const counts = await tx.execute<{ overdue: number; week: number; month: number }>(sql`
+      const counts = await tx.execute<{
+        overdue: number
+        week: number
+        month: number
+        remind_again: number
+      }>(sql`
         select count(*) filter (where ${between(ranges.overdue)})::int as overdue,
                count(*) filter (where ${between(ranges.week)})::int as week,
-               count(*) filter (where ${between(ranges.month)})::int as month
+               count(*) filter (where ${between(ranges.month)})::int as month,
+               count(*) filter (where ${between(ranges.all)} and ${remindAgain})::int as remind_again
         from ${from} where ${base}`)
       const rows = await tx.execute<Record<string, unknown>>(sql`
-        select v.id, v.name, v.next_due_on::text as next_due_on,
+        select v.id, v.source, v.package_name, v.name, v.next_due_on::text as next_due_on,
                (v.next_due_on - ${day}::date)::int as days_left,
                p.id as patient_id, p.file_no, p.first_name, a.species,
                c.id as client_id, c.kind, c.first_name as owner_first, c.last_name as owner_last,
-               c.phone_e164,
-               (select min(ap.starts_at) from app.appointments ap
-                 where ap.patient_id = p.id and ap.status = 'scheduled'
-                   and ap.starts_at >= now()) as next_appointment_at,
-               (select max(m.created_at) from app.messages m
-                 where m.related_id = v.id and m.purpose = 'vaccine_due'
-                   and m.status in ('prepared', 'queued', 'sent')) as last_message_at,
-               count(*) over () as total
+               c.phone_e164, na.at as next_appointment_at, rm.at as last_message_at,
+               rm.n as reminder_count, count(*) over () as total
         from ${from}
-        where ${base} and ${between(range)}
-        order by v.next_due_on, p.first_name, v.id
+        where ${base} and ${between(range)}${only}
+        order by ${reminded}, v.next_due_on, p.first_name, v.id
         limit ${input.limit} offset ${(input.page - 1) * input.limit}`)
       const c = counts.rows[0]!
       return {
@@ -359,8 +422,14 @@ export class VaccinationsService {
           // An organisation's name fills {ad}; it has no surname.
           const ownerFirst = (r.owner_first as string | null) ?? ""
           const ownerLast = r.kind === "organization" ? "" : ((r.owner_last as string | null) ?? "")
+          const lastMessageAt = r.last_message_at
+            ? new Date(r.last_message_at as string).toISOString()
+            : null
+          const reminderCount = Number(r.reminder_count)
           return {
             id: r.id as string,
+            source: r.source as DueVaccination["source"],
+            packageName: (r.package_name as string | null) ?? null,
             name: r.name as string,
             nextDueOn: r.next_due_on as string,
             daysLeft: Number(r.days_left),
@@ -388,13 +457,25 @@ export class VaccinationsService {
               tarih: longDate(r.next_due_on as string),
               klinik: clinic!.name,
             },
-            lastMessageAt: r.last_message_at
-              ? new Date(r.last_message_at as string).toISOString()
-              : null,
+            lastMessageAt,
+            reminderCount,
+            reminderState: reminderState(
+              {
+                count: reminderCount,
+                lastAt: lastMessageAt,
+                scheduled: !!r.next_appointment_at,
+              },
+              rule,
+            ),
           }
         }),
         total: Number(rows.rows[0]?.total ?? 0),
-        counts: { overdue: c.overdue, week: c.week, month: c.month },
+        counts: {
+          overdue: c.overdue,
+          week: c.week,
+          month: c.month,
+          remind_again: c.remind_again,
+        },
       }
     })
   }
@@ -408,7 +489,7 @@ export class VaccinationsService {
       .where(
         inArray(
           treatmentCatalog.name,
-          DEFAULT_VACCINE_TYPES.map((t) => t.catalogName),
+          DEFAULT_VACCINE_TYPES.flatMap((t) => (t.catalogName ? [t.catalogName] : [])),
         ),
       )
     await tx.insert(vaccineTypes).values(
@@ -439,6 +520,7 @@ export class VaccinationsService {
   /** A single shot needs no series interval; one is kept only for a series. */
   private typeValues(v: {
     name: string
+    kind: VaccineKind
     species: Species[]
     seriesDoses: number
     seriesIntervalDays: number | null
@@ -448,6 +530,7 @@ export class VaccinationsService {
   }) {
     return {
       name: v.name,
+      kind: v.kind,
       species: v.species,
       seriesDoses: v.seriesDoses,
       seriesIntervalDays: v.seriesDoses > 1 ? v.seriesIntervalDays : null,
@@ -463,6 +546,7 @@ export class VaccinationsService {
         id: vaccinations.id,
         patientId: vaccinations.patientId,
         vaccineTypeId: vaccinations.vaccineTypeId,
+        kind: vaccineTypes.kind,
         name: vaccinations.name,
         dose: vaccinations.dose,
         seriesDoses: vaccinations.seriesDoses,
@@ -470,14 +554,24 @@ export class VaccinationsService {
         nextDueOn: vaccinations.nextDueOn,
         supersededBy: vaccinations.supersededBy,
         lotNo: vaccinations.lotNo,
+        expiresOn: vaccinations.expiresOn,
         manufacturer: vaccinations.manufacturer,
         notes: vaccinations.notes,
         doctorId: vaccinations.doctorId,
         doctorName: users.fullName,
         planItemId: vaccinations.planItemId,
+        inventoryItemId: vaccinations.inventoryItemId,
+        inventoryItemName: inventoryItems.name,
+        packageId: patientPackages.id,
+        packageName: patientPackages.name,
+        visitId: vaccinations.visitId,
         createdAt: vaccinations.createdAt,
       })
       .from(vaccinations)
+      .leftJoin(vaccineTypes, eq(vaccineTypes.id, vaccinations.vaccineTypeId))
+      .leftJoin(inventoryItems, eq(inventoryItems.id, vaccinations.inventoryItemId))
+      .leftJoin(patientPackageItems, eq(patientPackageItems.vaccinationId, vaccinations.id))
+      .leftJoin(patientPackages, eq(patientPackages.id, patientPackageItems.packageId))
       .leftJoin(
         memberships,
         and(
@@ -488,8 +582,9 @@ export class VaccinationsService {
       .leftJoin(users, eq(users.id, memberships.userId))
       .where(where)
       .orderBy(desc(vaccinations.givenOn), desc(vaccinations.id))
-    return rows.map(({ supersededBy, createdAt, ...r }) => ({
+    return rows.map(({ supersededBy, createdAt, packageId, packageName, ...r }) => ({
       ...r,
+      package: packageId ? { id: packageId, name: packageName! } : null,
       superseded: !!supersededBy,
       createdAt: createdAt.toISOString(),
     }))

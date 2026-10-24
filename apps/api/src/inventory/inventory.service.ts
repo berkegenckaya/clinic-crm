@@ -20,6 +20,7 @@ import {
 } from "@clinic/db"
 import type { ClinicScopedActor } from "../common/actor.js"
 import { badRequest, forbidden, notFound } from "../common/errors.js"
+import { isForeignKeyViolation } from "../common/pg-error.js"
 import { AuditService } from "../audit/audit.service.js"
 import { DbService, type Tx } from "../db/db.service.js"
 import { FinanceService, today } from "../finance/finance.service.js"
@@ -61,8 +62,10 @@ export class InventoryService {
           supplier: input.supplier || null,
           code: input.code || null,
           notes: input.notes || null,
+          vaccineTypeId: input.vaccineTypeId ?? null,
         })
         .returning({ id: inventoryItems.id })
+        .catch(invalidVaccineType)
       await this.audit.record(tx, actor, {
         action: "inventory.item_create",
         entityType: "inventory_item",
@@ -87,9 +90,11 @@ export class InventoryService {
           supplier: blank(input.supplier),
           code: blank(input.code),
           notes: blank(input.notes),
+          vaccineTypeId: input.vaccineTypeId,
           isActive: input.isActive,
         })
         .where(eq(inventoryItems.id, id))
+        .catch(invalidVaccineType)
       await this.audit.record(tx, actor, {
         action: "inventory.item_update",
         entityType: "inventory_item",
@@ -157,6 +162,8 @@ export class InventoryService {
             quantity,
             unitCost: unitCost ?? null,
             expenseId,
+            lotNo: input.lotNo || null,
+            expiresOn: input.expiresOn ?? null,
             note: input.note || null,
             memberId: actor.membershipId,
             createdBy: actor.userId,
@@ -186,14 +193,17 @@ export class InventoryService {
       if (input.to) where.push(sql`m.created_at < ${new Date(input.to)}`)
       const r = await tx.execute<Record<string, unknown>>(sql`
         select m.id, m.item_id, i.name as item_name, i.unit, m.branch_id, b.name as branch_name,
-               m.kind, m.quantity, m.unit_cost, m.plan_item_id, pi.name as treatment_name,
-               m.expense_id, m.note, u.full_name as member_name, m.created_at
+               m.kind, m.quantity, m.unit_cost, m.plan_item_id,
+               coalesce(pi.name, v.name) as treatment_name, m.expense_id, m.lot_no,
+               m.expires_on::text as expires_on, m.vaccination_id, m.note,
+               u.full_name as member_name, m.created_at
         from app.inventory_movements m
         join app.inventory_items i on i.id = m.item_id
         join app.branches b on b.id = m.branch_id
         left join app.memberships ms on ms.id = m.member_id
         left join app.users u on u.id = ms.user_id
         left join app.treatment_plan_items pi on pi.id = m.plan_item_id
+        left join app.vaccinations v on v.id = m.vaccination_id
         where ${sql.join(where, sql` and `)}
         order by m.created_at desc
         limit ${input.limit}`)
@@ -211,6 +221,9 @@ export class InventoryService {
         planItemId: (m.plan_item_id as string | null) ?? null,
         treatmentName: (m.treatment_name as string | null) ?? null,
         expenseId: (m.expense_id as string | null) ?? null,
+        lotNo: (m.lot_no as string | null) ?? null,
+        expiresOn: (m.expires_on as string | null) ?? null,
+        vaccinationId: (m.vaccination_id as string | null) ?? null,
         note: (m.note as string | null) ?? null,
         memberName: (m.member_name as string | null) ?? null,
         createdAt: new Date(m.created_at as string).toISOString(),
@@ -326,6 +339,33 @@ export class InventoryService {
       )
   }
 
+  /**
+   * A vaccination / application given with a stock product (K-050). Deleting
+   * the vaccination removes the row (FK cascade), so the stock comes back.
+   */
+  async useForVaccination(
+    tx: Tx,
+    actor: ClinicScopedActor,
+    input: { itemId: string; quantity: number; vaccinationId: string },
+  ) {
+    await tx.insert(inventoryMovements).values({
+      clinicId: actor.clinicId,
+      itemId: input.itemId,
+      branchId: await this.defaultBranch(tx),
+      kind: "use",
+      quantity: -input.quantity,
+      vaccinationId: input.vaccinationId,
+      memberId: actor.membershipId,
+      createdBy: actor.userId,
+    })
+  }
+
+  /** The product given as an application, with its latest lot (K-050). */
+  async itemIn(tx: Tx, actor: ClinicScopedActor, id: string) {
+    const [item] = await this.items(tx, actor, id, true)
+    return item
+  }
+
   /** Active items at or under their minimum (notifications, assistant). */
   async lowIn(tx: Tx, actor: ClinicScopedActor) {
     return (await this.items(tx, actor)).filter((i) => i.low)
@@ -374,10 +414,15 @@ export class InventoryService {
     const filter = id ? sql`i.id = ${id}` : includeInactive ? sql`true` : sql`i.is_active`
     const rows = await tx.execute<Record<string, unknown>>(sql`
       select i.*, coalesce(s.stock, 0) as stock, s.last_at,
-             (select count(*)::int from app.treatment_materials tm where tm.item_id = i.id) as used_by
+             (select count(*)::int from app.treatment_materials tm where tm.item_id = i.id) as used_by,
+             lot.lot_no as last_lot_no, lot.expires_on::text as last_expires_on
       from app.inventory_items i
       left join (select item_id, sum(quantity) as stock, max(created_at) as last_at
                  from app.inventory_movements group by item_id) s on s.item_id = i.id
+      left join lateral (select lm.lot_no, lm.expires_on from app.inventory_movements lm
+                 where lm.item_id = i.id and lm.kind = 'in'
+                   and (lm.lot_no is not null or lm.expires_on is not null)
+                 order by lm.created_at desc limit 1) lot on true
       where ${filter}
       order by i.name`)
     const ids = rows.rows.map((r) => r.id as string)
@@ -405,6 +450,14 @@ export class InventoryService {
         supplier: (r.supplier as string | null) ?? null,
         code: (r.code as string | null) ?? null,
         notes: (r.notes as string | null) ?? null,
+        vaccineTypeId: (r.vaccine_type_id as string | null) ?? null,
+        lastLot:
+          r.last_lot_no || r.last_expires_on
+            ? {
+                lotNo: (r.last_lot_no as string | null) ?? null,
+                expiresOn: (r.last_expires_on as string | null) ?? null,
+              }
+            : null,
         isActive: r.is_active as boolean,
         stock,
         byBranch: per.rows
@@ -416,4 +469,10 @@ export class InventoryService {
       }
     })
   }
+}
+
+const invalidVaccineType = (e: unknown) => {
+  if (isForeignKeyViolation(e, "inventory_items_vaccine_type_fk"))
+    throw badRequest("INVALID_VACCINE_TYPE")
+  throw e
 }

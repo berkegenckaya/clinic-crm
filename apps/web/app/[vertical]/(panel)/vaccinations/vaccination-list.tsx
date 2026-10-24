@@ -11,7 +11,7 @@ import {
   type MessageRecord,
   type Species,
 } from "@clinic/contracts"
-import { CalendarPlus, MessageCircle, Search, Send, Syringe } from "lucide-react"
+import { CalendarPlus, MessageCircle, Package, Search, Send, Syringe } from "lucide-react"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { useEffect, useState } from "react"
@@ -19,6 +19,7 @@ import { toast } from "sonner"
 import { BookAppointmentDialog } from "@/components/appointment-dialog"
 import { ListPager } from "@/components/list-pager"
 import { SendQueue } from "@/components/messaging/send-queue"
+import { ReminderBadge } from "@/components/messaging/reminder-badge"
 import { PageHeader } from "@/components/page-header"
 import type { PickedPatient } from "@/components/patient-picker"
 import { Badge } from "@/components/ui/badge"
@@ -64,6 +65,7 @@ const WINDOWS: { value: DueWindow; label: string }[] = [
   { value: "overdue", label: "Gecikmiş" },
   { value: "week", label: "Bu hafta" },
   { value: "month", label: "30 gün" },
+  { value: "remind_again", label: "Tekrar hatırlat" },
   { value: "all", label: "Tümü" },
 ]
 
@@ -183,6 +185,7 @@ export function VaccinationList() {
                       className={cn(
                         "h-5 min-w-5 px-1.5 tabular-nums",
                         w.value === "overdue" && "bg-destructive/10 text-destructive",
+                        w.value === "remind_again" && "bg-primary/10 text-primary",
                       )}
                     >
                       {n}
@@ -240,7 +243,10 @@ export function VaccinationList() {
             </TableHeader>
             <TableBody>
               {rows.map((r) => (
-                <TableRow key={r.id}>
+                <TableRow
+                  key={r.id}
+                  className={cn(r.reminderState === "reminded" && "text-muted-foreground")}
+                >
                   <TableCell className="pl-4">
                     <Link
                       href={`/patients/${r.patient.id}?tab=vaccines`}
@@ -267,7 +273,20 @@ export function VaccinationList() {
                       "—"
                     )}
                   </TableCell>
-                  <TableCell className="whitespace-normal">{r.name}</TableCell>
+                  <TableCell className="whitespace-normal">
+                    {r.name}
+                    {r.packageName ? (
+                      <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                        <Package className="size-3" /> {r.packageName}
+                      </span>
+                    ) : null}
+                    <ReminderBadge
+                      state={r.reminderState}
+                      count={r.reminderCount}
+                      lastAt={r.lastMessageAt}
+                      className="mt-1 flex w-fit"
+                    />
+                  </TableCell>
                   <TableCell className="tabular-nums">
                     {formatDate(r.nextDueOn)}
                     <span
@@ -341,7 +360,9 @@ export function VaccinationList() {
             </EmptyMedia>
             <EmptyTitle>Bu listede aşı yok</EmptyTitle>
             <EmptyDescription>
-              Aşı yapılan hayvanların sonraki dozları tarihi gelince burada görünür.
+              {range === "remind_again"
+                ? "Hatırlatma gönderilip randevu alınmayan aşılar, bekleme süresi dolunca burada görünür."
+                : "Aşı yapılan hayvanların sonraki dozları tarihi gelince burada görünür."}
             </EmptyDescription>
           </EmptyHeader>
         </Empty>

@@ -20,21 +20,8 @@ export function AssistantWidget() {
   // Questions carry the open page (patient id, calendar day) as context.
   useEffect(() => setAssistantPage(pathname, new URLSearchParams(search)), [pathname, search])
 
-  // ⌘K / Ctrl+K from any page: open (or close) the assistant with the cursor
-  // in the box. On the /assistant page it focuses that page's box.
+  // ⌘K / Ctrl+K now opens the quick search; its last row opens the assistant (K-053).
   const onAssistantPage = pathname.startsWith("/assistant")
-  useEffect(() => {
-    if (!ready) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() !== "k" || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return
-      e.preventDefault()
-      if (open && !onAssistantPage) setOpen(false)
-      else openAssistant()
-    }
-    window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
-  }, [ready, open, onAssistantPage])
-
   useEffect(() => onAssistantOpen(() => !onAssistantPage && setOpen(true)), [onAssistantPage])
 
   useEffect(() => {
@@ -85,7 +72,6 @@ export function AssistantWidget() {
           <Button
             size="icon"
             aria-label={open ? "Asistanı kapat" : "Asistanı aç"}
-            aria-keyshortcuts="Meta+K Control+K"
             onClick={() => (open ? setOpen(false) : openAssistant())}
             className={cn(
               "fixed right-4 bottom-4 z-40 size-12 rounded-full shadow-lg",
@@ -95,19 +81,11 @@ export function AssistantWidget() {
             {open ? <X className="size-5" /> : <Sparkles className="size-5" />}
           </Button>
         </TooltipTrigger>
-        <TooltipContent side="left">
-          Asistan
-          <kbd className="ml-1.5 rounded bg-background/20 px-1 font-mono text-[10px]">
-            {shortcutLabel()}
-          </kbd>
-        </TooltipContent>
+        <TooltipContent side="left">Asistan</TooltipContent>
       </Tooltip>
     </>
   )
 }
-
-/** "⌘K" on Apple devices, "Ctrl K" elsewhere (read on hover, client only). */
-const shortcutLabel = () => (/Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘K" : "Ctrl K")
 
 function HeaderButton({
   label,

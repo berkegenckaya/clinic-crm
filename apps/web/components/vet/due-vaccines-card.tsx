@@ -38,6 +38,17 @@ export function DueVaccinesCard() {
         <CardDescription>
           {counts?.week ?? 0} bu hafta
           {counts?.overdue ? ` · ${counts.overdue} gecikmiş` : ""}
+          {counts?.remind_again ? (
+            <>
+              {" · "}
+              <Link
+                href="/vaccinations?pencere=remind_again"
+                className="text-primary hover:underline"
+              >
+                {counts.remind_again} tekrar hatırlatılacak
+              </Link>
+            </>
+          ) : null}
         </CardDescription>
         <CardAction>
           <Button variant="ghost" size="sm" className="text-muted-foreground" asChild>
@@ -60,6 +71,7 @@ export function DueVaccinesCard() {
               <span className="text-muted-foreground">
                 {" "}
                 · {r.name}
+                {r.packageName ? ` (${r.packageName})` : ""}
                 {r.owner ? ` · ${r.owner.name}` : ""}
               </span>
             </span>

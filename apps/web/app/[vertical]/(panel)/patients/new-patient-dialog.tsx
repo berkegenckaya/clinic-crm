@@ -39,11 +39,12 @@ export function NewPatientDialog({
         <DialogHeader>
           <DialogTitle>Yeni hasta</DialogTitle>
           <DialogDescription>
-            Yalnız ad ve soyad zorunlu; diğer bilgileri sonra da ekleyebilirsiniz.
+            Ad ve soyad yeter; diğer bilgileri şimdi ya da sonra ekleyebilirsiniz.
           </DialogDescription>
         </DialogHeader>
         {open ? (
           <PatientForm
+            compact
             submitLabel="Kaydet"
             onCancel={() => onOpenChange(false)}
             onSubmit={async (values) => {

@@ -12,6 +12,11 @@ async function setup() {
   const owner = await signupOwner(app, "Gülüş Kliniği")
   const c = owner.client
   const branch = (await c.get("/branches")).body[0]
+  // Open every day, so the "next working day" list is always tomorrow (K-053).
+  const allWeek = Object.fromEntries(
+    ["1", "2", "3", "4", "5", "6", "7"].map((d) => [d, [{ open: "09:00", close: "18:00" }]]),
+  )
+  await c.patch(`/branches/${branch.id}`, { workingHours: allWeek })
   const unit = (await c.post("/units", { branchId: branch.id, name: "Ünit 1" })).body
   const me = (await c.get("/members")).body[0]
   const ayse = (
@@ -31,10 +36,34 @@ async function setup() {
       endsAt: new Date(start.getTime() + 1_800_000).toISOString(),
     })
   ).body
-  return { ...owner, c, ayse, appt }
+  return { ...owner, c, branch, unit, me, ayse, appt, tomorrow }
 }
 
 describe("messaging (K-032)", () => {
+  it("reminds about the next working day when tomorrow is closed (K-053)", async () => {
+    const s = await setup()
+    const istanbul = (ms: number) =>
+      new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Istanbul" }).format(new Date(ms))
+    const after = istanbul(Date.parse(`${s.tomorrow}T12:00:00+03:00`) + day)
+    const weekday = (d: string) => String(new Date(`${d}T12:00:00Z`).getUTCDay() || 7)
+    await s.c.patch(`/branches/${s.branch.id}`, {
+      workingHours: { [weekday(after)]: [{ open: "09:00", close: "18:00" }] },
+    })
+    const start = new Date(`${after}T10:00:00+03:00`)
+    const later = (
+      await s.c.post("/appointments", {
+        patientId: s.ayse.id,
+        unitId: s.unit.id,
+        startsAt: start.toISOString(),
+        endsAt: new Date(start.getTime() + 1_800_000).toISOString(),
+      })
+    ).body
+    const list = (await s.c.get("/messages/audience?audience=tomorrow")).body
+    expect(list.day).toBe(after)
+    expect(list.rows.map((r: { relatedId: string }) => r.relatedId)).toEqual([later.id])
+    expect(list.rows[0].detail).not.toMatch(/^Yarın/)
+  })
+
   it("seeds templates, lists tomorrow's visits and logs prepared messages", async () => {
     const s = await setup()
     const templates = (await s.c.get("/messages/templates")).body

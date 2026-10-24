@@ -30,3 +30,15 @@ export function VerticalProvider({
 
 export const useVertical = () => useContext(VerticalContext)
 export const useBrand = (): BrandInfo => BRANDS[useVertical()]
+
+/**
+ * What a calendar column (`units`) is called: a dental chair is an "ünit", a vet
+ * clinic has examination rooms (K-053). Sentences with other suffixes branch on
+ * `useVertical()` where they are written.
+ */
+const UNIT_TERMS = {
+  dental: { one: "Ünit", lower: "ünit", many: "Üniteler", manyLower: "üniteler" },
+  vet: { one: "Oda", lower: "oda", many: "Odalar", manyLower: "odalar" },
+} as const
+
+export const useUnitTerm = () => UNIT_TERMS[useVertical()]

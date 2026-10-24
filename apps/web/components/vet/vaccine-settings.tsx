@@ -1,7 +1,13 @@
 "use client"
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { SPECIES, type Species, type VaccineType } from "@clinic/contracts"
+import {
+  SPECIES,
+  VACCINE_KINDS,
+  type Species,
+  type VaccineKind,
+  type VaccineType,
+} from "@clinic/contracts"
 import { Pencil, Plus, Trash2 } from "lucide-react"
 import { useId, useState } from "react"
 import { toast } from "sonner"
@@ -48,14 +54,18 @@ import { api } from "@/lib/api"
 import { formatMoney, type CatalogItem } from "@/lib/clinical"
 import { errorMessage } from "@/lib/errors"
 import type { Clinic } from "@/lib/types"
-import { scheduleText, SPECIES_LABELS, speciesList } from "@/lib/vet"
+import { scheduleText, SPECIES_LABELS, speciesList, VACCINE_KIND_LABELS } from "@/lib/vet"
+import { PackageSettings } from "./package-settings"
 import { VACCINE_TYPES_KEY } from "./vaccination-dialog"
 
 const ALL_KEY = [...VACCINE_TYPES_KEY, "all"]
 const NONE = "__none"
 const DEFAULT_REMINDER_DAYS = 7
 
-/** Klinik ayarları → "Aşılar" (vet, K-046): reminder lead time and the vaccine list. */
+/**
+ * Klinik ayarları → "Aşılar" (vet, K-046): reminder lead time, the list of
+ * vaccines and other applications (K-050) and the packages sold.
+ */
 export function VaccineSettings({ clinic }: { clinic: Clinic }) {
   const canEdit = useCan("clinic.settings.manage")
   const queryClient = useQueryClient()
@@ -81,15 +91,16 @@ export function VaccineSettings({ clinic }: { clinic: Clinic }) {
       <ReminderDays clinic={clinic} canEdit={canEdit} />
       <Card>
         <CardHeader>
-          <CardTitle>Aşı listesi</CardTitle>
+          <CardTitle>Aşı ve uygulama listesi</CardTitle>
           <CardDescription>
-            Seri ve tekrar aralıkları sonraki doz tarihini belirler. Bağlı hizmet, aşı yapılınca
-            hesaba yansıyan fiyattır (Hizmet kataloğu).
+            Seri ve tekrar aralıkları sonraki doz tarihini belirler. Bağlı hizmet, uygulama
+            yapılınca hesaba yansıyan fiyattır (Hizmet kataloğu). Stoktaki ürünler Stok → ürün
+            kartından bir türe bağlanır.
           </CardDescription>
           {canEdit ? (
             <CardAction>
               <Button size="sm" onClick={() => setEditing("new")}>
-                <Plus /> Aşı ekle
+                <Plus /> Ekle
               </Button>
             </CardAction>
           ) : null}
@@ -101,7 +112,7 @@ export function VaccineSettings({ clinic }: { clinic: Clinic }) {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Aşı</TableHead>
+                  <TableHead>Ad</TableHead>
                   <TableHead className="hidden sm:table-cell">Takvim</TableHead>
                   <TableHead className="hidden md:table-cell">Bağlı hizmet</TableHead>
                   <TableHead className="w-16">Aktif</TableHead>
@@ -114,7 +125,7 @@ export function VaccineSettings({ clinic }: { clinic: Clinic }) {
                     <TableCell className="whitespace-normal">
                       <span className="font-medium">{t.name}</span>
                       <span className="block text-xs text-muted-foreground">
-                        {speciesList(t.species)}
+                        {VACCINE_KIND_LABELS[t.kind]} · {speciesList(t.species)}
                       </span>
                       <span className="block text-xs text-muted-foreground sm:hidden">
                         {scheduleText(t)}
@@ -162,6 +173,7 @@ export function VaccineSettings({ clinic }: { clinic: Clinic }) {
           )}
         </CardContent>
       </Card>
+      <PackageSettings canEdit={canEdit} catalog={(catalog.data ?? []).filter((c) => c.isActive)} />
       {editing ? (
         <VaccineTypeDialog
           key={editing === "new" ? "new" : editing.id}
@@ -253,6 +265,7 @@ function VaccineTypeDialog({
 }) {
   const uid = useId()
   const [name, setName] = useState(type?.name ?? "")
+  const [kind, setKind] = useState<VaccineKind>(type?.kind ?? "vaccine")
   const [species, setSpecies] = useState<Species[]>(type?.species ?? [])
   const [doses, setDoses] = useState(String(type?.seriesDoses ?? 1))
   const [interval, setIntervalText] = useState(String(type?.seriesIntervalDays ?? 21))
@@ -283,6 +296,7 @@ function VaccineTypeDialog({
 
   const body = {
     name: name.trim(),
+    kind,
     species,
     seriesDoses,
     seriesIntervalDays: seriesDoses > 1 ? intervalDays : null,
@@ -294,23 +308,40 @@ function VaccineTypeDialog({
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{type ? "Aşıyı düzenle" : "Aşı ekle"}</DialogTitle>
+          <DialogTitle>{type ? "Uygulamayı düzenle" : "Aşı / uygulama ekle"}</DialogTitle>
           <DialogDescription>
-            Değişiklik yeni aşı kayıtlarına uygulanır; geçmiş kayıtların tarihleri değişmez.
+            Değişiklik yeni kayıtlara uygulanır; geçmiş kayıtların tarihleri değişmez.
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field className="sm:col-span-2">
+          <Field>
             <FieldLabel htmlFor={`${uid}-name`}>Ad</FieldLabel>
             <Input
               id={`${uid}-name`}
               value={name}
               maxLength={120}
+              placeholder="Örn. Karma (kedi), Ağrı kesici"
               onChange={(e) => setName(e.target.value)}
             />
           </Field>
+          <Field>
+            <FieldLabel htmlFor={`${uid}-kind`}>Tür</FieldLabel>
+            <Select value={kind} onValueChange={(v) => setKind(v as VaccineKind)}>
+              <SelectTrigger id={`${uid}-kind`} className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {VACCINE_KINDS.map((k) => (
+                  <SelectItem key={k} value={k}>
+                    {VACCINE_KIND_LABELS[k]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <FieldDescription>İlaç ve işlemler aşı karnesine yazılmaz.</FieldDescription>
+          </Field>
           <Field className="sm:col-span-2">
-            <FieldLabel>Türler</FieldLabel>
+            <FieldLabel>Hayvan türleri</FieldLabel>
             <div className="flex flex-wrap gap-x-4 gap-y-2">
               {SPECIES.map((s) => (
                 <label key={s} className="flex items-center gap-2 text-sm">
@@ -396,7 +427,7 @@ function VaccineTypeDialog({
               variant="ghost"
               className="text-destructive hover:text-destructive"
               disabled={busy}
-              onClick={() => run(() => api.delete(`/vaccine-types/${type.id}`), "Aşı silindi")}
+              onClick={() => run(() => api.delete(`/vaccine-types/${type.id}`), "Silindi")}
             >
               <Trash2 /> Sil
             </Button>
@@ -415,7 +446,7 @@ function VaccineTypeDialog({
                     type
                       ? api.patch(`/vaccine-types/${type.id}`, body)
                       : api.post("/vaccine-types", body),
-                  type ? "Aşı güncellendi" : "Aşı eklendi",
+                  type ? "Güncellendi" : "Eklendi",
                 )
               }
             >

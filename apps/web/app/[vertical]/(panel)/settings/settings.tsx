@@ -8,7 +8,10 @@ import { toast } from "sonner"
 import { AuditList } from "@/components/audit-list"
 import { PageHeader } from "@/components/page-header"
 import { CatalogSettings } from "@/components/treatment/catalog-settings"
+import { ReminderSettings } from "@/components/messaging/reminder-settings"
 import { useVertical } from "@/components/vertical-provider"
+import { ExamFeeSettings } from "@/components/vet/exam-fee-settings"
+import { LabPanelSettings } from "@/components/vet/lab-panel-settings"
 import { VaccineSettings } from "@/components/vet/vaccine-settings"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -391,6 +394,7 @@ export function Settings() {
               </TabsTrigger>
             ) : null}
             {vet && canCatalog ? <TabsTrigger value="vaccines">Aşılar</TabsTrigger> : null}
+            {vet && canCatalog ? <TabsTrigger value="labs">Tahliller</TabsTrigger> : null}
             {canEdit ? <TabsTrigger value="import">İçe aktarma</TabsTrigger> : null}
             {canEdit ? <TabsTrigger value="sms">SMS</TabsTrigger> : null}
             {canSupport ? <TabsTrigger value="support">Destek erişimi</TabsTrigger> : null}
@@ -402,19 +406,26 @@ export function Settings() {
             <div className="grid gap-4">
               <ClinicForm clinic={clinic.data} canEdit={canEdit} />
               <AssistantSettings clinic={clinic.data} canEdit={canEdit} />
+              <ReminderSettings clinic={clinic.data} canEdit={canEdit} />
             </div>
           ) : (
             <Skeleton className="h-64" />
           )}
         </TabsContent>
         {canCatalog ? (
-          <TabsContent value="catalog" className="mt-4">
+          <TabsContent value="catalog" className="mt-4 grid gap-4">
+            {vet && clinic.data ? <ExamFeeSettings clinic={clinic.data} /> : null}
             <CatalogSettings />
           </TabsContent>
         ) : null}
         {vet && canCatalog ? (
           <TabsContent value="vaccines" className="mt-4">
             {clinic.data ? <VaccineSettings clinic={clinic.data} /> : <Skeleton className="h-64" />}
+          </TabsContent>
+        ) : null}
+        {vet && canCatalog ? (
+          <TabsContent value="labs" className="mt-4">
+            <LabPanelSettings />
           </TabsContent>
         ) : null}
         {canEdit ? (

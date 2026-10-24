@@ -42,6 +42,9 @@ export type Clinic = {
     slotMinutes?: 10 | 15 | 20 | 30
     aiAssistant?: boolean
     vaccineReminderDays?: number
+    reminderRepeatDays?: number
+    reminderMaxCount?: number
+    examCatalogId?: string | null
   }
 }
 
@@ -186,7 +189,7 @@ export type AuditEntry = {
   meta: Record<string, unknown>
 }
 
-export type AppointmentStatus = "scheduled" | "completed" | "cancelled" | "no_show"
+export type AppointmentStatus = "scheduled" | "arrived" | "completed" | "cancelled" | "no_show"
 
 export type Appointment = {
   id: string
@@ -196,6 +199,9 @@ export type Appointment = {
   doctorName: string | null
   patientId: string
   patient: { fileNo: number; firstName: string; lastName: string; phoneE164: string | null }
+  /** Veterinary clinics (K-053); null for dental patients. */
+  animal?: { species: Species } | null
+  owner?: Omit<OwnerRef, "id"> | null
   startsAt: string
   endsAt: string
   status: AppointmentStatus
@@ -213,6 +219,8 @@ export type AppointmentConflict = {
   endsAt: string
   unit: boolean
   doctor: boolean
+  /** The same patient already has an appointment then (K-053). */
+  patient?: boolean
 }
 
 export type AnamnesisRecord = {

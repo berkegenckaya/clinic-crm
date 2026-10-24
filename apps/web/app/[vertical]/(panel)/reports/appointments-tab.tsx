@@ -12,6 +12,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { useUnitTerm } from "@/components/vertical-provider"
 import { formatNumber } from "@/lib/format"
 import { percent, percentText, WEEKDAYS } from "@/lib/reports"
 import { Kpi, Meter } from "./ui"
@@ -68,6 +69,7 @@ function Heatmap({ cells }: { cells: ReportAppointments["heatmap"] }) {
 }
 
 export function AppointmentsTab({ data }: { data: ReportAppointments | undefined }) {
+  const unitTerm = useUnitTerm()
   if (!data) return <Skeleton className="h-96" />
   const n = (s: string) => data.byStatus.find((b) => b.status === s)?.count ?? 0
   const all = data.byStatus.reduce((s, b) => s + b.count, 0)
@@ -107,7 +109,7 @@ export function AppointmentsTab({ data }: { data: ReportAppointments | undefined
         </Card>
         <Card>
           <CardHeader>
-            <CardTitle>Ünit doluluğu</CardTitle>
+            <CardTitle>{unitTerm.one} doluluğu</CardTitle>
             <CardDescription>Dolu süre / şubenin çalışma saatleri</CardDescription>
           </CardHeader>
           <CardContent>
@@ -115,7 +117,7 @@ export function AppointmentsTab({ data }: { data: ReportAppointments | undefined
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Ünit</TableHead>
+                    <TableHead>{unitTerm.one}</TableHead>
                     <TableHead className="text-right">Randevu</TableHead>
                     <TableHead className="hidden text-right sm:table-cell">Dolu</TableHead>
                     <TableHead className="w-40">Doluluk</TableHead>
@@ -152,7 +154,7 @@ export function AppointmentsTab({ data }: { data: ReportAppointments | undefined
                 </TableBody>
               </Table>
             ) : (
-              <p className="text-sm text-muted-foreground">Ünit yok.</p>
+              <p className="text-sm text-muted-foreground">{unitTerm.one} yok.</p>
             )}
           </CardContent>
         </Card>

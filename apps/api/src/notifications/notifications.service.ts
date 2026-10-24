@@ -199,7 +199,7 @@ export class NotificationsService {
     const counts = await tx.execute<{ day: string; count: number; first: Date | string }>(sql`
       select ${day}::text as day, count(*)::int as count, min(a.starts_at) as first
       from app.appointments a
-      where a.status = 'scheduled' and ${day} between ${localToday} and ${localToday} + 1 ${mine}
+      where a.status in ('scheduled', 'arrived') and ${day} between ${localToday} and ${localToday} + 1 ${mine}
       group by 1
     `)
     const on = today(tz)
@@ -233,7 +233,7 @@ export class NotificationsService {
         and not exists (
           select 1 from app.appointments f
           where f.clinic_id = a.clinic_id and f.patient_id = a.patient_id
-            and f.status = 'scheduled' and f.starts_at > now())
+            and f.status in ('scheduled', 'arrived') and f.starts_at > now())
     `)
     for (const r of missed.rows) {
       const at = new Date(r.starts_at).toISOString()
@@ -287,7 +287,7 @@ export class NotificationsService {
         and not exists (
           select 1 from app.appointments f
           where f.clinic_id = tp.clinic_id and f.patient_id = tp.patient_id
-            and f.status = 'scheduled' and f.starts_at > now())
+            and f.status in ('scheduled', 'arrived') and f.starts_at > now())
       group by tp.id, p.id
     `)
     return res.rows.map((r) => {

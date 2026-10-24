@@ -8,7 +8,7 @@ import {
   type LoginInput,
   type SignupInput,
 } from "@clinic/contracts"
-import { branches, clinics, emailTokens, memberships, users } from "@clinic/db"
+import { branches, clinics, emailTokens, memberships, units, users } from "@clinic/db"
 import { anonymous, userContext, type ClinicActor } from "../common/actor.js"
 import { randomToken, sha256 } from "../common/crypto.js"
 import { badRequest, conflict, forbidden, unauthorized } from "../common/errors.js"
@@ -72,7 +72,16 @@ export class AuthService {
         vertical: input.vertical,
         trialEndsAt: new Date(Date.now() + TRIAL_DAYS * 86_400_000),
       })
-      await tx.insert(branches).values({ clinicId, name: "Merkez" })
+      const [branch] = await tx
+        .insert(branches)
+        .values({ clinicId, name: "Merkez" })
+        .returning({ id: branches.id })
+      // One unit up front, else a new clinic's calendar is locked until one is added (K-053).
+      await tx.insert(units).values({
+        clinicId,
+        branchId: branch!.id,
+        name: input.vertical === "vet" ? "Muayene 1" : "Ünit 1",
+      })
       await tx.insert(memberships).values({ clinicId, userId: user!.id, role: "owner" })
       await CatalogService.seed(tx, clinicId, input.vertical)
       await this.audit.record(

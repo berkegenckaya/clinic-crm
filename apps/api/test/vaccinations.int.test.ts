@@ -1,7 +1,7 @@
 import type { NestFastifyApplication } from "@nestjs/platform-fastify"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { addCalendarDays, renderMessage } from "@clinic/contracts"
-import { addMember, signupOwner, startApp, totp, type Client } from "./helpers.js"
+import { addMember, adminPool, signupOwner, startApp, totp, type Client } from "./helpers.js"
 
 let app: NestFastifyApplication
 beforeAll(async () => (app = await startApp()))
@@ -180,7 +180,7 @@ describe("vaccinations (K-046)", () => {
     await c.patch(`/patients/${gone.id}/animal`, { deceased: true, version: gone.version })
 
     const due = (await c.get("/vaccinations/due?window=all")).body
-    expect(due.counts).toEqual({ overdue: 1, week: 1, month: 2 })
+    expect(due.counts).toEqual({ overdue: 1, week: 1, month: 2, remind_again: 0 })
     expect(due.rows.map((r: { patient: { name: string } }) => r.patient.name)).toEqual([
       "Pamuk",
       "Karabaş",
@@ -239,6 +239,111 @@ describe("vaccinations (K-046)", () => {
     expect(
       after.find((r: { relatedId: string }) => r.relatedId === late.id).lastMessageAt,
     ).not.toBe(null)
+  })
+
+  it("lists an unanswered reminder again, then gives up (V2.1)", async () => {
+    const c = await vetClinic()
+    const kuduz = (await types(c))("Kuduz")
+    const pamuk = await animal(c, {
+      name: "Pamuk",
+      client: { firstName: "Ahmet", lastName: "Yılmaz", phone: "0532 111 22 33" },
+    })
+    const boncuk = await animal(c, {
+      name: "Boncuk",
+      client: { firstName: "Ayşe", lastName: "Kaya", phone: "0533 111 22 33" },
+    })
+    const late = await give(c, pamuk.id, {
+      vaccineTypeId: kuduz.id,
+      givenOn: day(-370),
+      charge: false,
+    })
+    await give(c, boncuk.id, { vaccineTypeId: kuduz.id, givenOn: day(-366), charge: false })
+    type Row = {
+      id: string
+      patient: { name: string }
+      reminderState: string
+      reminderCount: number
+    }
+    const overdue = async () => (await c.get("/vaccinations/due?window=overdue")).body.rows as Row[]
+    const audienceRow = async () =>
+      (
+        (await c.get("/messages/audience?audience=vaccines")).body.rows as {
+          relatedId: string
+          reminderState: string
+          reminderCount: number
+        }[]
+      ).find((r) => r.relatedId === late.id)!
+    const remind = () =>
+      c.post("/messages", {
+        purpose: "vaccine_due",
+        channel: "whatsapp",
+        messages: [{ patientId: pamuk.id, relatedId: late.id, body: "x" }],
+      })
+    const pool = adminPool()
+    // Moves this due date's reminders back, as if the days had passed.
+    const wait = (days: number) =>
+      pool.query(
+        "update app.messages set created_at = created_at - make_interval(days => $2) where related_id = $1",
+        [late.id, days],
+      )
+    try {
+      expect((await overdue()).map((r) => [r.patient.name, r.reminderState])).toEqual([
+        ["Pamuk", "pending"],
+        ["Boncuk", "pending"],
+      ])
+
+      // Reminded: dimmed and moved to the end until the wait is over.
+      await remind()
+      expect((await overdue()).map((r) => [r.patient.name, r.reminderState])).toEqual([
+        ["Boncuk", "pending"],
+        ["Pamuk", "reminded"],
+      ])
+      expect(await audienceRow()).toMatchObject({ reminderState: "reminded", reminderCount: 1 })
+
+      // 7 days later without an appointment: remind again.
+      await wait(7)
+      const due = (await c.get("/vaccinations/due?window=remind_again")).body
+      expect(due.counts.remind_again).toBe(1)
+      expect(due.rows).toHaveLength(1)
+      expect(due.rows[0]).toMatchObject({
+        id: late.id,
+        reminderState: "remind_again",
+        reminderCount: 1,
+      })
+      expect(await audienceRow()).toMatchObject({ reminderState: "remind_again" })
+
+      // The second reminder is the last by default (2), then "no answer".
+      await remind()
+      await wait(7)
+      expect((await overdue()).find((r) => r.id === late.id)).toMatchObject({
+        reminderState: "gave_up",
+        reminderCount: 2,
+      })
+      expect((await c.get("/vaccinations/due?window=remind_again")).body.total).toBe(0)
+      expect(await audienceRow()).toMatchObject({ reminderState: "gave_up" })
+
+      // The clinic allows a third.
+      await c.patch("/clinic", { settings: { reminderMaxCount: 3 } })
+      expect((await c.get("/vaccinations/due?window=remind_again")).body.total).toBe(1)
+      expect((await c.patch("/clinic", { settings: { reminderRepeatDays: 0 } })).status).toBe(400)
+
+      // A booked appointment takes the row out of the reminder flow.
+      const branch = (await c.get("/branches")).body[0]
+      const unit = (await c.post("/units", { branchId: branch.id, name: "Muayene 1" })).body
+      const me = (await c.get("/members")).body[0]
+      const start = new Date(Date.now() + 2 * 86_400_000)
+      await c.post("/appointments", {
+        patientId: pamuk.id,
+        unitId: unit.id,
+        doctorId: me.id,
+        startsAt: start.toISOString(),
+        endsAt: new Date(start.getTime() + 1_800_000).toISOString(),
+      })
+      expect((await overdue()).find((r) => r.id === late.id)!.reminderState).toBe("scheduled")
+      expect((await c.get("/vaccinations/due?window=remind_again")).body.total).toBe(0)
+    } finally {
+      await pool.end()
+    }
   })
 
   it("is closed to dental clinics", async () => {

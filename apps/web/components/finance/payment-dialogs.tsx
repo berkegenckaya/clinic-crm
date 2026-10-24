@@ -25,6 +25,7 @@ import {
 import { Textarea } from "@/components/ui/textarea"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { api } from "@/lib/api"
+import { instant, wallNow } from "@/lib/calendar"
 import { formatMoney, moneyInput, parseMoney } from "@/lib/clinical"
 import { errorMessage } from "@/lib/errors"
 import {
@@ -94,13 +95,13 @@ export function PaymentDialog({
     kind: initialKind,
     amount: initialKind === "payment" && balance > 0 ? moneyInput(balance) : "",
     method: "cash" as PaymentMethod,
-    day: dateInput(new Date()),
+    day: dateInput(wallNow()),
     planId: "none",
     notes: "",
   }
   const set = (patch: Partial<typeof f>) => setForm({ ...f, ...patch })
   const amount = parseMoney(f.amount)
-  const today = dateInput(new Date())
+  const today = dateInput(wallNow())
   const valid = !!amount && f.day <= today
 
   function close(o: boolean) {
@@ -116,8 +117,10 @@ export function PaymentDialog({
         kind: f.kind,
         method: f.method,
         amount,
-        // Today: the actual time; an earlier day: midday of that day.
-        ...(f.day === today ? {} : { paidAt: new Date(`${f.day}T12:00:00`).toISOString() }),
+        // Today: the actual time; an earlier day: midday of that day on the clinic's clock (K-038).
+        ...(f.day === today
+          ? {}
+          : { paidAt: instant(new Date(`${f.day}T12:00:00`)).toISOString() }),
         ...(f.planId !== "none" ? { planId: f.planId } : {}),
         ...(f.notes.trim() ? { notes: f.notes.trim() } : {}),
       })
@@ -368,7 +371,7 @@ export function InstallmentDialog({
   const [total, setTotal] = useState("")
   const [count, setCount] = useState("3")
   const [interval, setEvery] = useState("1")
-  const [first, setFirst] = useState(() => addMonths(dateInput(new Date()), 1))
+  const [first, setFirst] = useState(() => addMonths(dateInput(wallNow()), 1))
   const [saving, setSaving] = useState(false)
   const amount = parseMoney(total)
   const n = Number(count)

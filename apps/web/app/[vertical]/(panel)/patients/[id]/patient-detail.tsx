@@ -1,16 +1,7 @@
 "use client"
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import {
-  ArrowLeft,
-  Download,
-  FileText,
-  History,
-  Pencil,
-  ShieldCheck,
-  Trash2,
-  UserX,
-} from "lucide-react"
+import { ArrowLeft, FileText, History, ShieldCheck, UserX } from "lucide-react"
 import dynamic from "next/dynamic"
 import Link from "next/link"
 import { useParams, useRouter, useSearchParams } from "next/navigation"
@@ -21,6 +12,7 @@ import { PatientSummaryCard } from "@/components/assistant/patient-summary"
 import { AuditList } from "@/components/audit-list"
 import { AccountOverview, BalanceBadge, PatientAccount } from "@/components/finance/patient-account"
 import { PatientFiles } from "@/components/files/patient-files"
+import { PatientActions } from "@/components/patient-actions"
 import { PatientAppointments } from "@/components/patient-appointments"
 import { PatientForm, patientDefaults } from "@/components/patient-form"
 import {
@@ -29,26 +21,10 @@ import {
   TreatmentOverview,
 } from "@/components/patient-overview"
 import { PatientTreatment } from "@/components/treatment/patient-treatment"
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import {
   Empty,
   EmptyContent,
@@ -105,8 +81,6 @@ function DentalPatientDetail() {
   const { id } = useParams<{ id: string }>()
   const router = useRouter()
   const queryClient = useQueryClient()
-  const canWrite = useCan("patients.write")
-  const canDelete = useCan("patients.delete")
   const canAudit = useCan("audit.read")
   const canAppointments = useCan("appointments.read")
   const canClinical = useCan("clinical.read")
@@ -196,15 +170,14 @@ function DentalPatientDetail() {
             {canChart ? <AnamnesisAlerts patientId={p.id} /> : null}
           </div>
         </div>
-        <div className="flex flex-wrap gap-2">
-          {canChart ? (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="outline">
-                  <Download /> Dışa aktar
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
+        <PatientActions
+          patient={p}
+          name={fullName}
+          onEdit={() => setEditing(true)}
+          onDelete={() => remove.mutate()}
+          menuItems={
+            canChart ? (
+              <>
                 <DropdownMenuItem asChild>
                   <a href={`/print/patients/${p.id}?doc=file`} target="_blank" rel="noopener">
                     <FileText /> Hasta dosyası (PDF)
@@ -215,42 +188,10 @@ function DentalPatientDetail() {
                     <History /> Yapılan tedaviler (PDF)
                   </a>
                 </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          ) : null}
-          {canWrite ? (
-            <Button variant="outline" onClick={() => setEditing(true)}>
-              <Pencil /> Düzenle
-            </Button>
-          ) : null}
-          {canDelete ? (
-            <AlertDialog>
-              <AlertDialogTrigger asChild>
-                <Button variant="outline" className="text-destructive hover:text-destructive">
-                  <Trash2 /> Sil
-                </Button>
-              </AlertDialogTrigger>
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>{fullName} silinsin mi?</AlertDialogTitle>
-                  <AlertDialogDescription>
-                    Kayıt listelerden kaldırılır. Yasal saklama süresi boyunca arşivde tutulur ve bu
-                    süre sonunda kalıcı olarak silinir.
-                  </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel>Vazgeç</AlertDialogCancel>
-                  <AlertDialogAction
-                    className="bg-destructive text-white hover:bg-destructive/90"
-                    onClick={() => remove.mutate()}
-                  >
-                    Sil
-                  </AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
-          ) : null}
-        </div>
+              </>
+            ) : null
+          }
+        />
       </div>
 
       <Tabs value={tab} onValueChange={setTab}>
@@ -359,7 +300,7 @@ function DentalPatientDetail() {
           <TabsContent value="appointments" className="mt-4">
             <Card>
               <CardContent>
-                <PatientAppointments patientId={p.id} />
+                <PatientAppointments patientId={p.id} patient={p} />
               </CardContent>
             </Card>
           </TabsContent>

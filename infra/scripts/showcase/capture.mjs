@@ -74,6 +74,11 @@ async function capture(vertical, [email, password]) {
   if (vertical === "vet") {
     await get("/vaccine-types")
     await get("/vaccine-types?includeInactive=true")
+    await get("/package-templates")
+    await get("/visit-diagnoses")
+    await get("/package-templates?includeInactive=true")
+    await get("/lab-panels")
+    await get("/lab-panels?includeInactive=true")
   }
 
   // Period endpoints: this month; the showcase answers every period with it.
@@ -137,6 +142,10 @@ async function capture(vertical, [email, password]) {
     if (vertical === "vet") {
       await get(`${base}/animal`)
       await get(`${base}/vaccinations`)
+      await get(`${base}/packages`)
+      await get(`${base}/visits`)
+      await get(`${base}/prescriptions`)
+      await get(`${base}/lab-results`)
     }
   }
   for (const c of lists.clients ?? []) {

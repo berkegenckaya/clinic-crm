@@ -55,16 +55,17 @@ export class AssistantInsights {
         total: rows.length,
         done: rows.filter((a) => a.status === "completed").length,
         noShow: rows.filter((a) => a.status === "no_show").length,
-        waiting: rows.filter((a) => a.status === "scheduled").length,
+        waiting: rows.filter((a) => a.status === "scheduled" || a.status === "arrived").length,
       },
       appointments: rows.map((a) => ({
         id: a.id,
+        version: a.version,
         startsAt: iso(a.startsAt),
         endsAt: iso(a.endsAt),
         status: a.status,
         title: a.title,
         doctorName: a.doctorName,
-        patient: { id: a.patientId, ...a.patient },
+        patient: { id: a.patientId, ...a.patient, animal: a.animal, owner: a.owner },
         ...(anamnesis ? { anamnesis: anamnesis.get(a.patientId) ?? null } : {}),
         ...(debtors
           ? {
@@ -98,7 +99,9 @@ export class AssistantInsights {
       const past = rows.filter((a) => new Date(a.startsAt).getTime() < now)
       const done = past.filter((a) => a.status === "completed")
       const next = rows.find(
-        (a) => a.status === "scheduled" && new Date(a.startsAt).getTime() >= now,
+        (a) =>
+          (a.status === "scheduled" || a.status === "arrived") &&
+          new Date(a.startsAt).getTime() >= now,
       )
       const yearAgo = now - 365 * 86_400_000
       facts.visits = {

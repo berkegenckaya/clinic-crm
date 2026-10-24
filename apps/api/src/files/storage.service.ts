@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto"
 import { createReadStream, createWriteStream } from "node:fs"
-import { mkdir, rename, rm, stat } from "node:fs/promises"
+import { mkdir, readFile, rename, rm, stat } from "node:fs/promises"
 import { dirname, join, resolve } from "node:path"
 import { Transform, type Readable } from "node:stream"
 import { pipeline } from "node:stream/promises"
@@ -126,6 +126,15 @@ export class StorageService {
     }
   }
 
+  /** The whole object in memory (small documents only, e.g. a lab report for the AI). */
+  async bytes(key: string): Promise<Buffer> {
+    if (this.s3) {
+      const r = await this.s3.send(new GetObjectCommand({ Bucket: this.env.S3_BUCKET, Key: key }))
+      return Buffer.from(await r.Body!.transformToByteArray())
+    }
+    return readFile(this.path(key))
+  }
+
   async remove(key: string): Promise<void> {
     if (this.s3) {
       await this.s3.send(new DeleteObjectCommand({ Bucket: this.env.S3_BUCKET, Key: key }))
@@ -140,8 +149,9 @@ export class StorageService {
   verify(token: string, method: "PUT" | "GET"): BlobGrant | null {
     const [body, mac] = token.split(".")
     if (!body || !mac) return null
-    const expected = createHmac("sha256", this.key).update(body).digest()
-    const given = Buffer.from(mac, "base64url")
+    // Compared as text: decoding would accept a variant last char (padding bits).
+    const expected = Buffer.from(createHmac("sha256", this.key).update(body).digest("base64url"))
+    const given = Buffer.from(mac)
     if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null
     try {
       const grant = JSON.parse(Buffer.from(body, "base64url").toString()) as BlobGrant

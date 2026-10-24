@@ -1,11 +1,20 @@
 import { ConflictException, Injectable } from "@nestjs/common"
-import { aliasedTable, and, asc, eq, gt, inArray, isNull, lt, ne, or, sql } from "drizzle-orm"
+import { aliasedTable, and, asc, desc, eq, gt, inArray, isNull, lt, ne, or, sql } from "drizzle-orm"
 import type {
   CreateAppointmentInput,
   ListAppointmentsInput,
   UpdateAppointmentInput,
 } from "@clinic/contracts"
-import { appointments, memberships, patients, units, users } from "@clinic/db"
+import {
+  animalProfiles,
+  appointments,
+  clients,
+  clinics,
+  memberships,
+  patients,
+  units,
+  users,
+} from "@clinic/db"
 import type { ClinicScopedActor } from "../common/actor.js"
 import { badRequest, conflict, notFound } from "../common/errors.js"
 import { AuditService } from "../audit/audit.service.js"
@@ -13,7 +22,11 @@ import { DbService, type Tx, withoutOwnScope } from "../db/db.service.js"
 import { RealtimeService } from "../realtime/realtime.service.js"
 
 /** Statuses that occupy the chair/doctor; cancelled and no-show free the slot. */
-const BLOCKING = ["scheduled", "completed"] as const
+const BLOCKING = ["scheduled", "arrived", "completed"] as const
+/** Statuses still waiting for an outcome; past ones show on the dashboard (K-053). */
+const OPEN = ["scheduled", "arrived"] as const
+/** How far back the dashboard looks for appointments left open. */
+const OPEN_DAYS = 60
 /** Roles that can be the treating doctor of an appointment. */
 const TREATING_ROLES = ["owner", "admin", "doctor"] as const
 
@@ -32,6 +45,13 @@ const columns = {
     lastName: patients.lastName,
     phoneE164: patients.phoneE164,
   },
+  /**
+   * Veterinary clinics (K-045, K-053); null for dental patients. Kept outside
+   * `patient` so the assistant tools, which pass `patient` to the model, do not
+   * send the owner's name.
+   */
+  animal: { species: animalProfiles.species },
+  owner: { kind: clients.kind, firstName: clients.firstName, lastName: clients.lastName },
   startsAt: appointments.startsAt,
   endsAt: appointments.endsAt,
   status: appointments.status,
@@ -43,6 +63,7 @@ const columns = {
 
 type Slot = {
   unitId: string
+  patientId: string
   doctorId: string | null
   startsAt: Date
   endsAt: Date
@@ -77,6 +98,11 @@ export class AppointmentsService {
       .innerJoin(
         patients,
         and(eq(patients.clinicId, appointments.clinicId), eq(patients.id, appointments.patientId)),
+      )
+      .leftJoin(animalProfiles, eq(animalProfiles.patientId, patients.id))
+      .leftJoin(
+        clients,
+        and(eq(clients.clinicId, patients.clinicId), eq(clients.id, patients.clientId)),
       )
       .leftJoin(
         memberships,
@@ -135,6 +161,31 @@ export class AppointmentsService {
     )
   }
 
+  /**
+   * Appointments of earlier days nobody marked as attended or missed (K-053),
+   * newest first. Today's stay on the day briefing.
+   */
+  open(actor: ClinicScopedActor) {
+    return this.db.tx(actor, async (tx) => {
+      const [c] = await tx
+        .select({ tz: clinics.timezone })
+        .from(clinics)
+        .where(eq(clinics.id, actor.clinicId))
+      const today = sql`(date_trunc('day', now() at time zone ${c!.tz}) at time zone ${c!.tz})`
+      return this.select(tx)
+        .where(
+          and(
+            inArray(appointments.status, [...OPEN]),
+            lt(appointments.startsAt, today),
+            gt(appointments.startsAt, sql`now() - make_interval(days => ${OPEN_DAYS})`),
+            isNull(patients.deletedAt),
+          ),
+        )
+        .orderBy(desc(appointments.startsAt))
+        .limit(200)
+    })
+  }
+
   get(actor: ClinicScopedActor, id: string) {
     return this.db.tx(actor, async (tx) => {
       const [a] = await this.select(tx).where(eq(appointments.id, id))
@@ -154,6 +205,7 @@ export class AppointmentsService {
       if (input.doctorId) await this.assertDoctor(tx, input.doctorId)
       const slot: Slot = {
         unitId: unit.id,
+        patientId: input.patientId,
         doctorId: input.doctorId ?? null,
         startsAt: new Date(input.startsAt),
         endsAt: new Date(input.endsAt),
@@ -201,6 +253,7 @@ export class AppointmentsService {
       if (input.doctorId) await this.assertDoctor(tx, input.doctorId)
       const slot: Slot = {
         unitId: unit?.id ?? current.unitId,
+        patientId: current.patientId,
         doctorId: input.doctorId === undefined ? current.doctorId : input.doctorId,
         startsAt: input.startsAt ? new Date(input.startsAt) : current.startsAt,
         endsAt: input.endsAt ? new Date(input.endsAt) : current.endsAt,
@@ -392,6 +445,7 @@ export class AppointmentsService {
           ...c,
           unit: c.unitId === slot.unitId,
           doctor: !!slot.doctorId && c.doctorId === slot.doctorId,
+          patient: c.patientId === slot.patientId,
         })),
       })
     }
@@ -403,6 +457,7 @@ export class AppointmentsService {
         id: appointments.id,
         unitId: appointments.unitId,
         doctorId: appointments.doctorId,
+        patientId: appointments.patientId,
         startsAt: appointments.startsAt,
         endsAt: appointments.endsAt,
       })
@@ -415,6 +470,7 @@ export class AppointmentsService {
           slot.excludeId ? ne(appointments.id, slot.excludeId) : undefined,
           or(
             eq(appointments.unitId, slot.unitId),
+            eq(appointments.patientId, slot.patientId),
             slot.doctorId ? eq(appointments.doctorId, slot.doctorId) : undefined,
           ),
         ),

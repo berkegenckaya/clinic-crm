@@ -73,6 +73,7 @@ describe("signup and owner 2FA", () => {
     ).toBe(200)
     expect((await c.get("/patients")).status).toBe(200)
     expect((await c.get("/branches")).body).toEqual([expect.objectContaining({ name: "Merkez" })])
+    expect((await c.get("/units")).body).toEqual([expect.objectContaining({ name: "Ünit 1" })])
   })
 
   it("rejects a duplicate e-mail", async () => {

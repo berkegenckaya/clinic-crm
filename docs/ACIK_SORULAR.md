@@ -19,6 +19,7 @@
 | 15  | Tanıtım sitesi (K-048): alan adı, WhatsApp numarası, iletişim e-postası, canlı demo linki (`site.config.ts` env'leri)                                                                    | Site yayını                   |
 | 16  | Sitedeki KVKK aydınlatma metni ve gizlilik politikası (şimdilik footer'da bağlantısız yer tutucu) — avukattan                                                                            | Site yayını                   |
 | 17  | Site ve vitrin nerede yayınlansın? Öneri: iki statik/Next projesi (Vercel ücretsiz katman, `*.vercel.app` alan adı alınana kadar)                                                        | Site yayını                   |
+| 18  | Veteriner arkadaşın (kullanıcı soracak) röntgen cihazı/yazılımı ne? Görüntüyü DICOM olarak mı, klasöre JPEG olarak mı veriyor? (klasör ajanı mı DICOM alıcısı mı)                        | Röntgen cihazından aktarım    |
 
 - **AI sohbet modeli (K-029, 2026-10-16):** lokal/test ortamında `ASSISTANT_MODEL=gpt-5.4-nano` (mini'nin ~yarı fiyatı, kıyasta 8/9). Prod'a geçmeden gerçek kullanımla yeniden değerlendirilecek: nano yeterliyse prod'da da nano, değilse kod varsayılanı `gpt-5.4-mini`. Prod env'de bu değişken açıkça yazılmalı.
 

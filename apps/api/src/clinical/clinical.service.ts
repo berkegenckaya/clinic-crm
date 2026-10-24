@@ -318,7 +318,7 @@ export class ClinicalService {
         left join app.users u on u.id = m.user_id
         where not exists (
           select 1 from app.appointments a
-          where a.patient_id = p.id and a.status = 'scheduled' and a.ends_at > now())
+          where a.patient_id = p.id and a.status in ('scheduled', 'arrived') and a.ends_at > now())
         order by pp.approved_at asc nulls last
         limit 500`)
       return res.rows.map((r) => ({

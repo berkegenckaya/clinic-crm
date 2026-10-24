@@ -17,6 +17,7 @@ import Link from "next/link"
 import { useState } from "react"
 import { toast } from "sonner"
 import { ListPager, usePages } from "@/components/list-pager"
+import { ReminderBadge } from "@/components/messaging/reminder-badge"
 import { SendQueue } from "@/components/messaging/send-queue"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
@@ -38,7 +39,6 @@ import { api } from "@/lib/api"
 import { errorMessage } from "@/lib/errors"
 import { formatPhone } from "@/lib/format"
 import {
-  ago,
   AUDIENCE_HINTS,
   AUDIENCE_LABELS,
   CHANNEL_LABELS,
@@ -49,6 +49,24 @@ import {
 import { cn } from "@/lib/utils"
 
 const rowKey = (r: AudienceRow) => `${r.patient.id}:${r.relatedId ?? ""}`
+/** Not reminded yet, or waited long enough for another reminder (V2.1). */
+const due = (r: AudienceRow) => r.reminderState === "pending" || r.reminderState === "remind_again"
+
+/** "Yarın (25 Ekim Pazartesi) …" or, after closed days, the weekday it jumps to (K-053). */
+function workDayHint(day: string) {
+  const date = new Date(`${day}T12:00:00`)
+  const label = new Intl.DateTimeFormat("tr-TR", {
+    day: "numeric",
+    month: "long",
+    weekday: "long",
+  }).format(date)
+  const tomorrow = new Date()
+  tomorrow.setDate(tomorrow.getDate() + 1)
+  const isTomorrow = date.toDateString() === tomorrow.toDateString()
+  return isTomorrow
+    ? `Yarın (${label}) randevusu olan hastalar.`
+    : `${label} randevusu olan hastalar — aradaki günlerde klinik kapalı.`
+}
 
 export function RemindersTab() {
   const permissions = useMe().data?.permissions ?? []
@@ -83,6 +101,7 @@ export function RemindersTab() {
   const rows = data?.rows ?? []
   const pages = usePages(rows, 15)
   const picked = rows.filter((r) => selected.has(rowKey(r)) && sendable(r))
+  const again = rows.filter((r) => r.reminderState === "remind_again").length
 
   const pickAudience = (a: MessageAudience) => {
     setAudience(a)
@@ -130,7 +149,9 @@ export function RemindersTab() {
           ))}
         </ToggleGroup>
       </div>
-      <p className="text-sm text-muted-foreground">{AUDIENCE_HINTS[audience]}</p>
+      <p className="text-sm text-muted-foreground">
+        {audience === "tomorrow" && data?.day ? workDayHint(data.day) : AUDIENCE_HINTS[audience]}
+      </p>
 
       <div className="flex flex-wrap items-center gap-2">
         <Select value={template?.id ?? ""} onValueChange={setTemplateId}>
@@ -191,23 +212,22 @@ export function RemindersTab() {
           <CardContent className="px-3">
             <div className="flex items-center gap-3 border-b py-2 text-sm text-muted-foreground">
               <Checkbox
-                aria-label="Gönderilmemişlerin hepsini seç"
+                aria-label="Hatırlatılacakların hepsini seç"
                 checked={
                   picked.length > 0 &&
-                  picked.length === rows.filter((r) => sendable(r) && !r.lastMessageAt).length
+                  picked.length === rows.filter((r) => sendable(r) && due(r)).length
                 }
                 onCheckedChange={(c) =>
                   setSelected(
                     new Set(
-                      c === true
-                        ? rows.filter((r) => sendable(r) && !r.lastMessageAt).map(rowKey)
-                        : [],
+                      c === true ? rows.filter((r) => sendable(r) && due(r)).map(rowKey) : [],
                     ),
                   )
                 }
               />
               <span>
                 {rows.length} kişi · {rows.filter((r) => r.lastMessageAt).length} kişiye gönderildi
+                {again ? ` · ${again} tekrar hatırlatılacak` : ""}
               </span>
             </div>
             <ul className="divide-y">
@@ -215,7 +235,13 @@ export function RemindersTab() {
                 const key = rowKey(r)
                 const ok = sendable(r)
                 return (
-                  <li key={key} className="flex items-start gap-3 py-3">
+                  <li
+                    key={key}
+                    className={cn(
+                      "flex items-start gap-3 py-3",
+                      r.reminderState === "reminded" && "opacity-70",
+                    )}
+                  >
                     <Checkbox
                       className="mt-0.5"
                       aria-label={`${r.patient.firstName} ${r.patient.lastName} seç`}
@@ -243,9 +269,11 @@ export function RemindersTab() {
                         <span className="text-xs text-muted-foreground">
                           {r.phoneE164 ? formatPhone(r.phoneE164) : "Telefon yok"}
                         </span>
-                        {r.lastMessageAt ? (
-                          <Badge variant="secondary">Gönderildi · {ago(r.lastMessageAt)}</Badge>
-                        ) : null}
+                        <ReminderBadge
+                          state={r.reminderState}
+                          count={r.reminderCount}
+                          lastAt={r.lastMessageAt}
+                        />
                         {data?.commercial && !r.consent ? (
                           <Badge variant="outline">İzin yok</Badge>
                         ) : null}

@@ -1,0 +1,2 @@
+ALTER TABLE "app"."appointments" DROP CONSTRAINT "appointments_status_check";--> statement-breakpoint
+ALTER TABLE "app"."appointments" ADD CONSTRAINT "appointments_status_check" CHECK ("app"."appointments"."status" in ('scheduled', 'arrived', 'completed', 'cancelled', 'no_show'));

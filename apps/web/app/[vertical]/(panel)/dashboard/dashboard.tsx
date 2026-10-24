@@ -1,22 +1,25 @@
 "use client"
 
 import { useQuery } from "@tanstack/react-query"
+import type { DueVaccinations, UnscheduledTreatmentPatient } from "@clinic/contracts"
 import {
   ArrowRight,
-  Building2,
   CheckCircle2,
   Circle,
+  ClipboardList,
+  HandCoins,
   type LucideIcon,
+  Syringe,
   TrendingDown,
   TrendingUp,
   UserPlus,
-  UserRound,
-  Users,
+  Wallet,
 } from "lucide-react"
 import Link from "next/link"
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts"
 import { BriefingCard } from "@/components/assistant/briefing-card"
 import { RemindersCard } from "@/components/notifications/reminders-card"
+import { OpenAppointmentsCard } from "@/components/open-appointments-card"
 import { PageHeader } from "@/components/page-header"
 import { useVertical } from "@/components/vertical-provider"
 import { DueVaccinesCard } from "@/components/vet/due-vaccines-card"
@@ -39,6 +42,9 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import { useCan, useMe } from "@/hooks/use-me"
 import { api } from "@/lib/api"
+import { addDays, instant, startOfDay, wallNow } from "@/lib/calendar"
+import { formatMoney } from "@/lib/clinical"
+import type { Debtor, Payment } from "@/lib/finance"
 import {
   daysUntil,
   formatDate,
@@ -47,8 +53,9 @@ import {
   formatPhone,
   initials,
 } from "@/lib/format"
-import type { Branch, Clinic, Member, Page, PatientListItem, PatientStats, Unit } from "@/lib/types"
+import type { Clinic, Member, Page, PatientListItem, PatientStats } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { patientLabel } from "@/lib/vet"
 
 const chartConfig = {
   count: { label: "Yeni hasta", color: "var(--chart-1)" },
@@ -70,7 +77,8 @@ function StatCard({
   href,
 }: {
   title: string
-  value: number | undefined
+  /** A number, or already formatted text (money). */
+  value: number | string | undefined
   icon: LucideIcon
   footer?: React.ReactNode
   href?: string
@@ -79,16 +87,22 @@ function StatCard({
     <Card className="gap-3">
       <CardHeader>
         <CardDescription>{title}</CardDescription>
-        <CardTitle className="text-3xl font-semibold tabular-nums">
-          {value === undefined ? <Skeleton className="h-9 w-16" /> : formatNumber(value)}
+        <CardTitle className="text-xl font-semibold tabular-nums sm:text-3xl">
+          {value === undefined ? (
+            <Skeleton className="h-9 w-16" />
+          ) : typeof value === "number" ? (
+            formatNumber(value)
+          ) : (
+            value
+          )}
         </CardTitle>
         <CardAction>
-          <span className="flex size-9 items-center justify-center rounded-lg bg-accent text-accent-foreground">
+          <span className="hidden size-9 items-center justify-center rounded-lg bg-accent text-accent-foreground sm:flex">
             <Icon className="size-4.5" />
           </span>
         </CardAction>
       </CardHeader>
-      <CardContent className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+      <CardContent className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs text-muted-foreground">
         <span>{footer}</span>
         {href ? (
           <Link
@@ -136,27 +150,54 @@ export function Dashboard() {
     enabled: canPatients,
   })
   const members = useQuery({ queryKey: ["members"], queryFn: () => api.get<Member[]>("/members") })
-  const branches = useQuery({
-    queryKey: ["branches"],
-    queryFn: () => api.get<Branch[]>("/branches"),
-  })
-  const units = useQuery({ queryKey: ["units"], queryFn: () => api.get<Unit[]>("/units") })
   const canAppointments = useCan("appointments.read")
   const canClinical = useCan("clinical.read")
-  const showVaccines = useVertical() === "vet" && canClinical
+  const canFinance = useCan("finance.read")
+  const vet = useVertical() === "vet"
+  const showVaccines = vet && canClinical
+
+  // Daily work tiles (K-053): what needs doing today, by permission.
+  const today = startOfDay(wallNow())
+  const dayFrom = instant(today).toISOString()
+  const dayTo = instant(addDays(today, 1)).toISOString()
+  const payments = useQuery({
+    queryKey: ["payments", "today", dayFrom],
+    queryFn: () => api.get<Payment[]>(`/payments?from=${dayFrom}&to=${dayTo}`),
+    enabled: canFinance,
+  })
+  const debtors = useQuery({
+    queryKey: ["finance", "debtors"],
+    queryFn: () => api.get<Debtor[]>("/finance/debtors"),
+    enabled: canFinance,
+  })
+  // Same keys as the treatments page and the vaccine card: one request each.
+  const unscheduled = useQuery({
+    queryKey: ["appointments", "unscheduled-plans"],
+    queryFn: () => api.get<UnscheduledTreatmentPatient[]>("/treatment-plans/unscheduled"),
+    enabled: canClinical && !vet,
+  })
+  const due = useQuery({
+    queryKey: ["vaccinations", "due", "dashboard"],
+    queryFn: () => api.get<DueVaccinations>("/vaccinations/due?window=all&limit=50"),
+    enabled: showVaccines,
+  })
+
+  const collected = payments.data?.reduce(
+    (sum, p) => sum + (p.kind === "refund" ? -p.amount : p.amount),
+    0,
+  )
+  const receivable = debtors.data?.reduce((sum, d) => sum + d.balance, 0)
+  const overdueDebtors = debtors.data?.filter((d) => d.overdue).length ?? 0
 
   const activeMembers = members.data?.filter((m) => m.isActive)
-  const activeBranches = branches.data?.filter((b) => b.isActive)
-  const firstName = me?.user.fullName.split(/\s+/)[0] ?? ""
+  // "Dr. Ayşe Kaya" → "Ayşe": a title alone is no name to greet.
+  const firstName =
+    me?.user.fullName.replace(/^((dr|dt|dyt|prof|doç|uzm|vet|hek)\.?\s+)+/i, "").split(/\s+/)[0] ??
+    ""
 
   const checklist = [
     { done: !!me?.user.totpEnabled, title: "İki adımlı doğrulamayı açın", href: "/security" },
     { done: !!me?.user.emailVerified, title: "E-posta adresinizi doğrulayın", href: "/security" },
-    {
-      done: (units.data?.length ?? 0) > 0,
-      title: "Şubenize ünit (koltuk) ekleyin",
-      href: "/branches",
-    },
     { done: (activeMembers?.length ?? 0) > 1, title: "Ekibinizi davet edin", href: "/team" },
     {
       done: (stats.data?.total ?? 0) > 0,
@@ -165,8 +206,7 @@ export function Dashboard() {
     },
   ]
   const doneCount = checklist.filter((c) => c.done).length
-  const checklistReady =
-    !!me && units.isSuccess && members.isSuccess && (!canPatients || stats.isSuccess)
+  const checklistReady = !!me && members.isSuccess && (!canPatients || stats.isSuccess)
 
   return (
     <>
@@ -193,55 +233,86 @@ export function Dashboard() {
         }
       />
 
-      {canAppointments ? <BriefingCard /> : null}
-
-      {showVaccines ? <DueVaccinesCard /> : null}
-
-      <RemindersCard />
-
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {canPatients ? (
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+        {canFinance ? (
           <>
             <StatCard
-              title="Toplam hasta"
-              value={stats.data?.total}
-              icon={UserRound}
-              href="/patients"
-              footer={
-                stats.data
-                  ? `${formatNumber(stats.data.last30Days)} hasta son 30 günde eklendi`
-                  : null
-              }
+              title="Bugünkü tahsilat"
+              value={collected === undefined ? undefined : formatMoney(collected)}
+              icon={Wallet}
+              href="/finance?tab=payments"
+              footer={payments.data ? `${formatNumber(payments.data.length)} işlem` : null}
             />
             <StatCard
-              title="Son 30 gün yeni hasta"
-              value={stats.data?.last30Days}
-              icon={UserPlus}
+              title="Alacak"
+              value={receivable === undefined ? undefined : formatMoney(receivable)}
+              icon={HandCoins}
+              href="/finance?tab=debtors"
               footer={
-                stats.data ? (
-                  <Trend current={stats.data.last30Days} previous={stats.data.previous30Days} />
-                ) : null
+                debtors.data
+                  ? [
+                      `${formatNumber(debtors.data.length)} borçlu`,
+                      overdueDebtors
+                        ? `${formatNumber(overdueDebtors)} hastada gecikmiş taksit`
+                        : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")
+                  : null
               }
             />
           </>
         ) : null}
-        <StatCard
-          title="Ekip"
-          value={activeMembers?.length}
-          icon={Users}
-          href="/team"
-          footer="Aktif kullanıcı"
-        />
-        <StatCard
-          title="Şube"
-          value={activeBranches?.length}
-          icon={Building2}
-          href="/branches"
-          footer={
-            units.data ? `${formatNumber(units.data.filter((u) => u.isActive).length)} ünit` : null
-          }
-        />
+        {canClinical && !vet ? (
+          <StatCard
+            title="Randevusuz tedavi"
+            value={unscheduled.data?.length}
+            icon={ClipboardList}
+            href="/treatments"
+            footer={
+              unscheduled.data
+                ? `${formatMoney(unscheduled.data.reduce((sum, r) => sum + r.amount, 0))} onaylı plan`
+                : null
+            }
+          />
+        ) : null}
+        {showVaccines ? (
+          <StatCard
+            title="Bu hafta aşı"
+            value={due.data ? due.data.counts.week + due.data.counts.overdue : undefined}
+            icon={Syringe}
+            href={due.data?.counts.overdue ? "/vaccinations?pencere=overdue" : "/vaccinations"}
+            footer={
+              due.data
+                ? due.data.counts.overdue
+                  ? `${formatNumber(due.data.counts.overdue)} gecikmiş`
+                  : "Gecikmiş aşı yok"
+                : null
+            }
+          />
+        ) : null}
+        {canPatients ? (
+          <StatCard
+            title="Yeni hasta (30 gün)"
+            value={stats.data?.last30Days}
+            icon={UserPlus}
+            href="/patients"
+            footer={
+              stats.data ? (
+                <Trend current={stats.data.last30Days} previous={stats.data.previous30Days} />
+              ) : null
+            }
+          />
+        ) : null}
       </div>
+
+      {canAppointments ? <BriefingCard /> : null}
+
+      {canAppointments ? <OpenAppointmentsCard /> : null}
+
+      {showVaccines ? <DueVaccinesCard /> : null}
+
+      <RemindersCard />
 
       <div className="grid gap-4 lg:grid-cols-3">
         {canPatients ? (
@@ -360,11 +431,11 @@ export function Dashboard() {
                         className="-mx-2 flex items-center gap-3 rounded-md px-2 py-2.5 transition hover:bg-accent/50"
                       >
                         <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent text-xs font-medium text-accent-foreground">
-                          {initials(`${p.firstName} ${p.lastName}`)}
+                          {initials(vet ? p.firstName : `${p.firstName} ${p.lastName}`)}
                         </span>
-                        <span className="grid flex-1 gap-0.5">
-                          <span className="text-sm font-medium">
-                            {p.firstName} {p.lastName}
+                        <span className="grid min-w-0 flex-1 gap-0.5">
+                          <span className="truncate text-sm font-medium">
+                            {patientLabel(p, vet)}
                           </span>
                           <span className="text-xs text-muted-foreground">
                             Dosya #{p.fileNo} · {formatPhone(p.phoneE164)}

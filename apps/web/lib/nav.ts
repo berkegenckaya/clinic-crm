@@ -29,7 +29,12 @@ export type NavItem = {
   soon?: boolean
   /** Only in clinics of these kinds (K-044); all when left out. */
   verticals?: ClinicVertical[]
+  /** Title in vet clinics when the dental word does not fit (K-053). */
+  vetTitle?: string
 }
+
+export const navTitle = (i: NavItem, vertical: ClinicVertical) =>
+  (vertical === "vet" && i.vetTitle) || i.title
 
 export const MAIN_NAV: NavItem[] = [
   { title: "Gösterge paneli", href: "/dashboard", icon: LayoutDashboard },
@@ -81,7 +86,12 @@ export const MAIN_NAV: NavItem[] = [
 
 export const CLINIC_NAV: NavItem[] = [
   { title: "Ekip", href: "/team", icon: Users },
-  { title: "Şubeler ve üniteler", href: "/branches", icon: Building2 },
+  {
+    title: "Şubeler ve üniteler",
+    vetTitle: "Şubeler ve odalar",
+    href: "/branches",
+    icon: Building2,
+  },
   { title: "Klinik ayarları", href: "/settings", icon: Settings },
 ]
 
@@ -91,8 +101,9 @@ export const ACCOUNT_NAV: NavItem[] = [
 ]
 
 /** Breadcrumb title for a path (first matching nav prefix). */
-export function titleFor(pathname: string): string | undefined {
-  return [...MAIN_NAV, ...CLINIC_NAV, ...ACCOUNT_NAV].find(
+export function titleFor(pathname: string, vertical: ClinicVertical): string | undefined {
+  const item = [...MAIN_NAV, ...CLINIC_NAV, ...ACCOUNT_NAV].find(
     (i) => pathname === i.href || pathname.startsWith(`${i.href}/`),
-  )?.title
+  )
+  return item && navTitle(item, vertical)
 }

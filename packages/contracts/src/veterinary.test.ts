@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest"
 import {
   addCalendarDays,
+  DEFAULT_LAB_PANELS,
   DEFAULT_VACCINE_TYPES,
+  labCode,
+  labFlag,
+  labPanelSchema,
   nextDueDate,
+  splitShares,
   suggestDose,
   vaccineTypeSchema,
 } from "./veterinary.js"
@@ -41,6 +46,45 @@ describe("vaccine schedule", () => {
 
   it("links every default vaccine to a default service", () => {
     const names = new Set(DEFAULT_VET_CATALOG.map((c) => c.name))
-    for (const v of DEFAULT_VACCINE_TYPES) expect(names.has(v.catalogName), v.name).toBe(true)
+    for (const v of DEFAULT_VACCINE_TYPES)
+      if (v.kind !== "medication") expect(names.has(v.catalogName), v.name).toBe(true)
+  })
+})
+
+describe("package shares", () => {
+  it("splits a price by weight and adds up exactly", () => {
+    expect(splitShares(1000, [1, 1, 1])).toEqual([333, 333, 334])
+    expect(splitShares(180000, [30000, 30000, 0])).toEqual([90000, 90000, 0])
+    expect(splitShares(500, [0, 0])).toEqual([250, 250])
+    expect(splitShares(0, [5, 5])).toEqual([0, 0])
+    expect(splitShares(100, [])).toEqual([])
+  })
+})
+
+describe("lab results (K-052)", () => {
+  it("flags values outside the range they were measured with", () => {
+    const ref = { refLow: 5.5, refHigh: 19.5 }
+    expect(labFlag({ ...ref, value: 24.1 })).toBe("high")
+    expect(labFlag({ ...ref, value: 5.4 })).toBe("low")
+    expect(labFlag({ ...ref, value: 19.5 })).toBeNull()
+    expect(labFlag({ refLow: null, refHigh: 10, value: 3 })).toBeNull()
+    expect(labFlag({ ...ref, value: null })).toBeNull()
+  })
+
+  it("compares codes case- and punctuation-blind", () => {
+    expect(labCode("Hct")).toBe("HCT")
+    expect(labCode("T.Bil")).toBe("TBIL")
+    expect(labCode("pH")).toBe("PH")
+    expect(labCode("lökosit")).toBe(labCode("LÖKOSIT"))
+  })
+
+  it("ships valid default panels linked to the default price list", () => {
+    const names = new Set(DEFAULT_VET_CATALOG.map((c) => c.name))
+    for (const p of DEFAULT_LAB_PANELS) {
+      expect(labPanelSchema.safeParse(p).success, p.name).toBe(true)
+      if (p.catalogName) expect(names.has(p.catalogName), p.name).toBe(true)
+      const codes = p.params.map((x) => labCode(x.code))
+      expect(new Set(codes).size, p.name).toBe(codes.length)
+    }
   })
 })

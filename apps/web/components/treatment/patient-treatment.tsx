@@ -277,7 +277,9 @@ export function PatientTreatment({ patientId }: { patientId: string }) {
   const allPlans = plans.data ?? []
   const appointments = usePatientAppointments(patientId, canBook)
   const hasUpcoming = (appointments.list.data ?? []).some(
-    (a) => a.status === "scheduled" && Date.parse(a.endsAt) > appointments.now,
+    (a) =>
+      (a.status === "scheduled" || a.status === "arrived") &&
+      Date.parse(a.endsAt) > appointments.now,
   )
   const needsBooking = (p: TreatmentPlan) =>
     canBook &&

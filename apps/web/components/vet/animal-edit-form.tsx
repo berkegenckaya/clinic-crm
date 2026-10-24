@@ -4,6 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { useState } from "react"
 import { useForm } from "react-hook-form"
 import { animalSchema } from "@clinic/contracts"
+import { FormActions } from "@/components/form-field"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Field, FieldDescription, FieldLabel, FieldSeparator } from "@/components/ui/field"
@@ -85,7 +86,7 @@ export function AnimalEditForm({
           Vefat etti
         </FieldLabel>
       </Field>
-      <div className="flex justify-end gap-2">
+      <FormActions>
         <Button type="button" variant="outline" onClick={onCancel}>
           Vazgeç
         </Button>
@@ -93,7 +94,7 @@ export function AnimalEditForm({
           {isSubmitting ? <Spinner /> : null}
           Kaydet
         </Button>
-      </div>
+      </FormActions>
     </form>
   )
 }

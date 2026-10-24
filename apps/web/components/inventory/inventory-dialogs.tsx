@@ -40,6 +40,8 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { ListPager, usePages } from "@/components/list-pager"
+import { useVertical } from "@/components/vertical-provider"
+import { useVaccineTypes } from "@/components/vet/vaccination-dialog"
 import { useCan } from "@/hooks/use-me"
 import { api } from "@/lib/api"
 import { formatMoney, moneyInput, parseMoney } from "@/lib/clinical"
@@ -55,6 +57,9 @@ import {
 } from "@/lib/inventory"
 import type { Branch } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { formatDate } from "@/lib/format"
+
+const NO_TYPE = "__none"
 
 /** New material or its card. */
 export function ItemDialog({
@@ -68,6 +73,10 @@ export function ItemDialog({
 }) {
   const refresh = useRefreshInventory()
   const seesMoney = useCan("finance.read")
+  const vet = useVertical() === "vet"
+  // Vet (K-050): the product is given as an application type, e.g. Nobivac → Karma.
+  const types = useVaccineTypes(vet)
+  const [vaccineTypeId, setVaccineTypeId] = useState(item?.vaccineTypeId ?? NO_TYPE)
   const [name, setName] = useState(item?.name ?? "")
   const [category, setCategory] = useState<InventoryCategory>(item?.category ?? "consumable")
   const [unit, setUnit] = useState(item?.unit ?? "adet")
@@ -105,6 +114,12 @@ export function ItemDialog({
               supplier: clear(supplier),
               code: clear(code),
               notes: clear(notes),
+              ...(vet
+                ? {
+                    vaccineTypeId:
+                      vaccineTypeId === NO_TYPE ? (item ? null : undefined) : vaccineTypeId,
+                  }
+                : {}),
             }
             try {
               if (item) await api.patch(`/inventory/items/${item.id}`, body)
@@ -126,7 +141,9 @@ export function ItemDialog({
                 id="inv-name"
                 autoFocus
                 maxLength={200}
-                placeholder="Örn. Kompozit A2, Lidokain kartuş"
+                placeholder={
+                  vet ? "Örn. Nobivac Tricat, Parol" : "Örn. Kompozit A2, Lidokain kartuş"
+                }
                 value={name}
                 onChange={(e) => setName(e.target.value)}
               />
@@ -139,7 +156,7 @@ export function ItemDialog({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {INVENTORY_CATEGORIES.map((c) => (
+                    {INVENTORY_CATEGORIES.filter((c) => vet || c !== "vaccine").map((c) => (
                       <SelectItem key={c} value={c}>
                         {INVENTORY_CATEGORY_LABELS[c]}
                       </SelectItem>
@@ -163,6 +180,28 @@ export function ItemDialog({
                 </datalist>
               </Field>
             </div>
+            {vet ? (
+              <Field>
+                <FieldLabel>Uygulama türü</FieldLabel>
+                <Select value={vaccineTypeId} onValueChange={setVaccineTypeId}>
+                  <SelectTrigger className="w-full" aria-label="Uygulama türü">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NO_TYPE}>Yok</SelectItem>
+                    {(types.data ?? []).map((t) => (
+                      <SelectItem key={t.id} value={t.id}>
+                        {t.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <FieldDescription>
+                  Uygulama yaparken ürün seçilince tür, doz ve sonraki tarih buradan gelir; stoktan
+                  düşer.
+                </FieldDescription>
+              </Field>
+            ) : null}
             <div className="grid grid-cols-2 gap-4">
               <Field>
                 <FieldLabel htmlFor="inv-min">Kritik seviye</FieldLabel>
@@ -248,6 +287,7 @@ export function MovementDialog({
   const refresh = useRefreshInventory()
   const seesMoney = useCan("finance.read")
   const canExpense = useCan("finance.write")
+  const vet = useVertical() === "vet"
   const branches = useQuery({
     queryKey: ["branches"],
     queryFn: () => api.get<Branch[]>("/branches"),
@@ -259,6 +299,8 @@ export function MovementDialog({
   const [cost, setCost] = useState(item ? moneyInput(item.unitCost) : "")
   const [expense, setExpense] = useState(false)
   const [note, setNote] = useState("")
+  const [lotNo, setLotNo] = useState("")
+  const [expiresOn, setExpiresOn] = useState("")
   const [saving, setSaving] = useState(false)
   if (!item) return null
 
@@ -293,6 +335,8 @@ export function MovementDialog({
                 branchId: branch,
                 unitCost: kind === "in" && seesMoney && unitCost ? unitCost : undefined,
                 recordExpense: kind === "in" && expense ? true : undefined,
+                lotNo: kind === "in" ? lotNo.trim() || undefined : undefined,
+                expiresOn: kind === "in" ? expiresOn || undefined : undefined,
                 note: note.trim() || undefined,
               })
               refresh()
@@ -381,6 +425,28 @@ export function MovementDialog({
                   </FieldDescription>
                 ) : null}
               </Field>
+            ) : null}
+            {kind === "in" && vet ? (
+              <div className="grid grid-cols-2 gap-4">
+                <Field>
+                  <FieldLabel htmlFor="mv-lot">Lot / seri no</FieldLabel>
+                  <Input
+                    id="mv-lot"
+                    maxLength={60}
+                    value={lotNo}
+                    onChange={(e) => setLotNo(e.target.value)}
+                  />
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="mv-exp">Son kullanma</FieldLabel>
+                  <Input
+                    id="mv-exp"
+                    type="date"
+                    value={expiresOn}
+                    onChange={(e) => setExpiresOn(e.target.value)}
+                  />
+                </Field>
+              </div>
             ) : null}
             {kind === "in" && canExpense ? (
               <Field orientation="horizontal">
@@ -475,7 +541,15 @@ export function HistorySheet({
                         <span className="text-xs text-muted-foreground">{when(m.createdAt)}</span>
                       </div>
                       <span className="truncate text-xs text-muted-foreground">
-                        {[m.treatmentName, m.note, m.memberName].filter(Boolean).join(" · ")}
+                        {[
+                          m.treatmentName,
+                          m.lotNo ? `Lot ${m.lotNo}` : null,
+                          m.expiresOn ? `SKT ${formatDate(m.expiresOn)}` : null,
+                          m.note,
+                          m.memberName,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
                       </span>
                     </div>
                     <span

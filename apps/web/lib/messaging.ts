@@ -17,7 +17,7 @@ import { api } from "./api"
 export const MESSAGES_KEY = ["messages"] as const
 
 export const AUDIENCE_LABELS: Record<MessageAudience, { label: string; permission: Permission }> = {
-  tomorrow: { label: "Yarınki randevular", permission: "appointments.read" },
+  tomorrow: { label: "Sonraki iş günü", permission: "appointments.read" },
   installments: { label: "Taksitler", permission: "finance.collect" },
   debtors: { label: "Borçlular", permission: "finance.collect" },
   no_show: { label: "Gelmeyenler", permission: "appointments.read" },
@@ -27,7 +27,7 @@ export const AUDIENCE_LABELS: Record<MessageAudience, { label: string; permissio
 }
 
 export const AUDIENCE_HINTS: Record<MessageAudience, string> = {
-  tomorrow: "Yarın randevusu olan hastalar.",
+  tomorrow: "Klinik açık olan bir sonraki gün randevusu olan hastalar.",
   installments: "Vadesi 3 gün içinde gelen ya da geçmiş taksitler.",
   debtors: "Bakiyesi borçta olan hastalar.",
   no_show: "Son 14 günde randevusuna gelmeyen ve yeni randevu almamış hastalar.",

@@ -1,7 +1,10 @@
 import type { Metadata } from "next"
+import { vertical } from "next/root-params"
 import { Branches } from "./branches"
 
-export const metadata: Metadata = { title: "Şubeler ve üniteler" }
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await vertical()) === "vet" ? "Şubeler ve odalar" : "Şubeler ve üniteler" }
+}
 
 export default function BranchesPage() {
   return <Branches />

@@ -66,7 +66,10 @@ import { RealtimeController } from "./realtime/realtime.controller.js"
 import { RealtimeService } from "./realtime/realtime.service.js"
 import { AnimalsService } from "./veterinary/animals.service.js"
 import { ClientsService } from "./veterinary/clients.service.js"
+import { LabsService } from "./veterinary/labs.service.js"
+import { PackagesService } from "./veterinary/packages.service.js"
 import { VaccinationsService } from "./veterinary/vaccinations.service.js"
+import { VisitsService } from "./veterinary/visits.service.js"
 import { VeterinaryController } from "./veterinary/veterinary.controller.js"
 
 /** Infrastructure every module may use. */
@@ -184,15 +187,6 @@ class NotificationsModule {}
 })
 class ReportsModule {}
 
-/** Owners, animals (K-045) and vaccinations (K-046) of veterinary clinics. */
-@Module({
-  imports: [PatientsModule, FinanceModule, ClinicalModule],
-  controllers: [VeterinaryController],
-  providers: [ClientsService, AnimalsService, VaccinationsService],
-  exports: [ClientsService, AnimalsService, VaccinationsService],
-})
-class VeterinaryModule {}
-
 @Module({
   imports: [FinanceModule],
   controllers: [MessagingController, SmsController],
@@ -221,8 +215,35 @@ class MessagingModule {}
     AssistantInsights,
     AssistantUsage,
   ],
+  exports: [AssistantService],
 })
 class AssistantModule {}
+
+/**
+ * Owners, animals (K-045), vaccinations (K-046), packages (K-050), visits
+ * (K-051) and lab results (K-052) of veterinary clinics.
+ */
+@Module({
+  imports: [
+    PatientsModule,
+    FinanceModule,
+    ClinicalModule,
+    InventoryModule,
+    FilesModule,
+    AssistantModule,
+  ],
+  controllers: [VeterinaryController],
+  providers: [
+    ClientsService,
+    AnimalsService,
+    VaccinationsService,
+    PackagesService,
+    VisitsService,
+    LabsService,
+  ],
+  exports: [ClientsService, AnimalsService, VaccinationsService],
+})
+class VeterinaryModule {}
 
 @Module({ controllers: [RealtimeController] })
 class RealtimeModule {}

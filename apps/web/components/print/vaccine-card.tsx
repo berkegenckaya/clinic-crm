@@ -27,11 +27,14 @@ export function AnimalIdentity({ patient: p, animal }: { patient: Patient; anima
   )
 }
 
-/** Aşı karnesi (K-046): every shot, oldest first, with room for the vet's stamp. */
+/**
+ * Aşı karnesi (K-046): vaccines and antiparasitics, oldest first, with room
+ * for the vet's stamp. Medications and procedures stay off the card (K-050).
+ */
 export function VaccineCardDoc({ vaccinations }: { vaccinations: Vaccination[] }) {
-  const rows = [...vaccinations].sort(
-    (a, b) => a.givenOn.localeCompare(b.givenOn) || a.createdAt.localeCompare(b.createdAt),
-  )
+  const rows = vaccinations
+    .filter((v) => v.kind !== "medication" && v.kind !== "procedure")
+    .sort((a, b) => a.givenOn.localeCompare(b.givenOn) || a.createdAt.localeCompare(b.createdAt))
   const next = rows
     .filter((v) => v.nextDueOn && !v.superseded)
     .sort((a, b) => a.nextDueOn!.localeCompare(b.nextDueOn!))

@@ -52,6 +52,12 @@ export const updateClinicSchema = z.object({
       aiAssistant: z.boolean().optional(),
       /** Veterinary (K-046): days before the due date a vaccine reminder is listed. */
       vaccineReminderDays: z.number().int().min(1).max(30).optional(),
+      /** Lists the patient again this many days after an unanswered reminder (V2.1). */
+      reminderRepeatDays: z.number().int().min(1).max(60).optional(),
+      /** At most this many reminders, then "no answer". */
+      reminderMaxCount: z.number().int().min(1).max(5).optional(),
+      /** Veterinary (K-051): service charged for an examination; null = none. */
+      examCatalogId: uuid.nullable().optional(),
     })
     .strict()
     .optional(),
@@ -128,7 +134,13 @@ export const listPatientsSchema = z.object({
 })
 
 // --- appointments -----------------------------------------------------------
-export const APPOINTMENT_STATUSES = ["scheduled", "completed", "cancelled", "no_show"] as const
+export const APPOINTMENT_STATUSES = [
+  "scheduled",
+  "arrived",
+  "completed",
+  "cancelled",
+  "no_show",
+] as const
 const datetime = z.iso.datetime({ offset: true })
 const endsAfterStart = (v: { startsAt?: string; endsAt?: string }) =>
   !v.startsAt || !v.endsAt || Date.parse(v.endsAt) > Date.parse(v.startsAt)
@@ -191,6 +203,9 @@ export const PATIENT_EXPORT_KINDS = [
   "receipt",
   "account_statement",
   "vaccine_card",
+  "visit_record",
+  "prescription",
+  "lab_result",
 ] as const
 /** Permission needed for each patient document (on top of reading the patient). */
 export const PATIENT_EXPORT_PERMISSION = {
@@ -200,6 +215,9 @@ export const PATIENT_EXPORT_PERMISSION = {
   receipt: "finance.collect",
   account_statement: "finance.collect",
   vaccine_card: "clinical.read",
+  visit_record: "clinical.read",
+  prescription: "clinical.read",
+  lab_result: "clinical.read",
 } as const satisfies Record<
   (typeof PATIENT_EXPORT_KINDS)[number],
   import("./permissions.js").Permission
@@ -238,6 +256,8 @@ export const patientExportSchema = z.object({
   kind: z.enum(PATIENT_EXPORT_KINDS),
   planId: z.uuid().optional(),
   paymentId: z.uuid().optional(),
+  /** The examination or prescription printed (vet, K-051). */
+  recordId: z.uuid().optional(),
 })
 export const listExportSchema = z.object({
   kind: z.enum(LIST_EXPORT_KINDS),

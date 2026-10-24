@@ -18,7 +18,7 @@ import {
   SidebarRail,
   useSidebar,
 } from "@/components/ui/sidebar"
-import { CLINIC_NAV, MAIN_NAV, type NavItem } from "@/lib/nav"
+import { CLINIC_NAV, MAIN_NAV, type NavItem, navTitle } from "@/lib/nav"
 import type { Me } from "@/lib/types"
 import { useVertical } from "@/components/vertical-provider"
 import { ClinicSwitcher } from "./clinic-switcher"
@@ -40,37 +40,41 @@ function NavGroup({ label, items, me }: { label?: string; items: NavItem[]; me: 
       {label ? <SidebarGroupLabel>{label}</SidebarGroupLabel> : null}
       <SidebarGroupContent>
         <SidebarMenu>
-          {visible.map(({ title, href, icon: Icon, soon }) => (
-            <SidebarMenuItem key={href}>
-              {soon ? (
-                <SidebarMenuButton
-                  tooltip={`${title} · Yakında`}
-                  aria-disabled
-                  className="cursor-default opacity-50"
-                >
-                  <Icon />
-                  <span>{title}</span>
-                  <Badge
-                    variant="outline"
-                    className="ml-auto h-5 border-sidebar-border px-1.5 text-[10px] text-sidebar-foreground/70"
+          {visible.map((item) => {
+            const { href, icon: Icon, soon } = item
+            const title = navTitle(item, vertical)
+            return (
+              <SidebarMenuItem key={href}>
+                {soon ? (
+                  <SidebarMenuButton
+                    tooltip={`${title} · Yakında`}
+                    aria-disabled
+                    className="cursor-default opacity-50"
                   >
-                    Yakında
-                  </Badge>
-                </SidebarMenuButton>
-              ) : (
-                <SidebarMenuButton
-                  asChild
-                  tooltip={title}
-                  isActive={pathname === href || pathname.startsWith(`${href}/`)}
-                >
-                  <Link href={href} onNavigate={() => setOpenMobile(false)}>
                     <Icon />
                     <span>{title}</span>
-                  </Link>
-                </SidebarMenuButton>
-              )}
-            </SidebarMenuItem>
-          ))}
+                    <Badge
+                      variant="outline"
+                      className="ml-auto h-5 border-sidebar-border px-1.5 text-[10px] text-sidebar-foreground/70"
+                    >
+                      Yakında
+                    </Badge>
+                  </SidebarMenuButton>
+                ) : (
+                  <SidebarMenuButton
+                    asChild
+                    tooltip={title}
+                    isActive={pathname === href || pathname.startsWith(`${href}/`)}
+                  >
+                    <Link href={href} onNavigate={() => setOpenMobile(false)}>
+                      <Icon />
+                      <span>{title}</span>
+                    </Link>
+                  </SidebarMenuButton>
+                )}
+              </SidebarMenuItem>
+            )
+          })}
         </SidebarMenu>
       </SidebarGroupContent>
     </SidebarGroup>

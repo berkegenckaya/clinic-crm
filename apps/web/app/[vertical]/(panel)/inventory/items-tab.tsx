@@ -53,6 +53,7 @@ import { useCan } from "@/hooks/use-me"
 import { api } from "@/lib/api"
 import { formatMoney } from "@/lib/clinical"
 import { errorMessage } from "@/lib/errors"
+import { useVertical } from "@/components/vertical-provider"
 import { formatDate } from "@/lib/format"
 import { formatQuantity, INVENTORY_CATEGORY_LABELS, useRefreshInventory } from "@/lib/inventory"
 import { cn } from "@/lib/utils"
@@ -87,6 +88,7 @@ export function ItemsTab({
 }) {
   const canWrite = useCan("inventory.write")
   const seesMoney = useCan("finance.read")
+  const vet = useVertical() === "vet"
   const refresh = useRefreshInventory()
   const [query, setQuery] = useState("")
   const [category, setCategory] = useState<InventoryCategory | "all">("all")
@@ -155,7 +157,7 @@ export function ItemsTab({
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Tüm kategoriler</SelectItem>
-            {INVENTORY_CATEGORIES.map((c) => (
+            {INVENTORY_CATEGORIES.filter((c) => vet || c !== "vaccine").map((c) => (
               <SelectItem key={c} value={c}>
                 {INVENTORY_CATEGORY_LABELS[c]}
               </SelectItem>

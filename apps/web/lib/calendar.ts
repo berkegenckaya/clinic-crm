@@ -113,6 +113,7 @@ const weekdayShortFmt = new Intl.DateTimeFormat("tr-TR", { weekday: "short" })
 const dayMonthFmt = new Intl.DateTimeFormat("tr-TR", { day: "numeric", month: "long" })
 export const formatDayTitle = (d: Date) => dayTitleFmt.format(d)
 export const formatWeekday = (d: Date) => weekdayShortFmt.format(d)
+export const formatDayMonth = (d: Date) => dayMonthFmt.format(d)
 export function formatWeekTitle(monday: Date): string {
   const sunday = addDays(monday, 6)
   return `${dayMonthFmt.format(monday)} – ${dayMonthFmt.format(sunday)} ${sunday.getFullYear()}`
@@ -165,6 +166,7 @@ export function layoutLanes<T extends { id: string; startsAt: string; endsAt: st
 
 export const STATUS_LABELS: Record<AppointmentStatus, string> = {
   scheduled: "Planlandı",
+  arrived: "Geldi",
   completed: "Tamamlandı",
   cancelled: "İptal",
   no_show: "Gelmedi",
@@ -173,6 +175,7 @@ export const STATUS_LABELS: Record<AppointmentStatus, string> = {
 /** Event block colors per status, from theme tokens only. */
 export const STATUS_STYLES: Record<AppointmentStatus, string> = {
   scheduled: "border-l-primary bg-primary/12 text-foreground hover:bg-primary/18",
+  arrived: "border-l-chart-3 bg-chart-3/15 text-foreground hover:bg-chart-3/22",
   completed: "border-l-chart-2 bg-chart-2/12 text-foreground hover:bg-chart-2/18",
   cancelled: "border-l-muted-foreground/50 bg-muted text-muted-foreground line-through opacity-70",
   no_show: "border-l-destructive bg-destructive/10 text-muted-foreground hover:bg-destructive/15",

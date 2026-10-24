@@ -46,6 +46,35 @@ describe("appointments", () => {
     expect(other.body).toHaveLength(0)
   })
 
+  it("names the animal's species and owner in a vet clinic (K-053)", async () => {
+    const { client: c } = await signupOwner(app, "Pati Veteriner", "vet")
+    const unit = (await c.get("/units")).body[0]
+    expect(unit.name).toBe("Muayene 1")
+    const pet = await c.post("/animals", {
+      name: "Benekli",
+      species: "dog",
+      client: { kind: "organization", firstName: "Patiler Derneği", phone: "0532 444 55 66" },
+    })
+    expect(pet.status).toBe(201)
+    await book(c, { patientId: pet.body.id, unitId: unit.id, startsAt: at(9), endsAt: at(9, 30) })
+    const [row] = (await c.get(`/appointments?from=${at(0)}&to=${at(23)}`)).body
+    expect(row).toMatchObject({
+      patient: { firstName: "Benekli" },
+      animal: { species: "dog" },
+      owner: { kind: "organization", firstName: "Patiler Derneği" },
+    })
+    // Dental rows carry neither.
+    const s = await setup()
+    await book(s.c, {
+      patientId: s.patient.id,
+      unitId: s.unit1.id,
+      startsAt: at(9),
+      endsAt: at(10),
+    })
+    const [dental] = (await s.c.get(`/appointments?from=${at(0)}&to=${at(23)}`)).body
+    expect(dental).toMatchObject({ animal: null, owner: null })
+  })
+
   it("warns about overlaps and saves them when forced (K-019)", async () => {
     const s = await setup()
     const base = { patientId: s.patient.id, startsAt: at(10), endsAt: at(11) }
@@ -65,6 +94,65 @@ describe("appointments", () => {
 
     const forced = await book(s.c, { ...base, unitId: s.unit1.id, force: true })
     expect(forced.status).toBe(201)
+  })
+
+  it("warns when the same patient is booked twice at once (K-053)", async () => {
+    const s = await setup()
+    const base = { patientId: s.patient.id, startsAt: at(10), endsAt: at(11) }
+    await book(s.c, { ...base, unitId: s.unit1.id })
+    const twice = await book(s.c, { ...base, unitId: s.unit2.id })
+    expect(twice.status).toBe(409)
+    expect(twice.body.conflicts[0]).toMatchObject({ unit: false, doctor: false, patient: true })
+    const other = (await s.c.post("/patients", { firstName: "Ali", lastName: "Kaya" })).body
+    expect((await book(s.c, { ...base, patientId: other.id, unitId: s.unit2.id })).status).toBe(201)
+  })
+
+  it("lists past appointments left open; arrived keeps the slot (K-053)", async () => {
+    const s = await setup()
+    const hour = 3_600_000
+    // Two days back: today's open visits stay on the briefing, not on this list.
+    const past = (h: number) => new Date(Date.now() - 48 * hour - h * hour).toISOString()
+    const a = (
+      await book(s.c, {
+        patientId: s.patient.id,
+        unitId: s.unit1.id,
+        startsAt: past(5),
+        endsAt: past(4),
+      })
+    ).body
+    const b = (
+      await book(s.c, {
+        patientId: s.patient.id,
+        unitId: s.unit1.id,
+        startsAt: past(3),
+        endsAt: past(2),
+      })
+    ).body
+    const arrived = await s.c.patch(`/appointments/${b.id}`, { status: "arrived", version: 1 })
+    expect(arrived.body.status).toBe("arrived")
+    // Still occupies the unit.
+    const clash = await book(s.c, {
+      patientId: (await s.c.post("/patients", { firstName: "Ali", lastName: "Kaya" })).body.id,
+      unitId: s.unit1.id,
+      startsAt: past(3),
+      endsAt: past(2),
+    })
+    expect(clash.status).toBe(409)
+
+    const today = await book(s.c, {
+      patientId: s.patient.id,
+      unitId: s.unit2.id,
+      startsAt: new Date(Date.now() - 60_000 * 2).toISOString(),
+      endsAt: new Date(Date.now() - 60_000).toISOString(),
+    })
+    expect(today.status).toBe(201)
+    const open = await s.c.get("/appointments/open")
+    expect(open.status).toBe(200)
+    expect(open.body.map((x: { id: string }) => x.id)).toEqual([b.id, a.id])
+
+    await s.c.patch(`/appointments/${a.id}`, { status: "no_show", version: 1 })
+    await s.c.patch(`/appointments/${b.id}`, { status: "completed", version: 2 })
+    expect((await s.c.get("/appointments/open")).body).toHaveLength(0)
   })
 
   it("cancelled appointments free the slot; edits use optimistic locking", async () => {

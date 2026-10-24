@@ -1,5 +1,6 @@
 import { z } from "zod"
 import type { AnamnesisData } from "./anamnesis.js"
+import type { ClientKind, Species } from "./veterinary.js"
 
 // --- AI assistant (K-026) ---------------------------------------------------
 // Read-only questions over the clinic's data. Each tool returns the full rows
@@ -67,7 +68,7 @@ export type AssistantAppointments = {
     version: number
     startsAt: string
     endsAt: string
-    status: "scheduled" | "completed" | "cancelled" | "no_show"
+    status: "scheduled" | "arrived" | "completed" | "cancelled" | "no_show"
     title: string | null
     doctorName: string | null
     patient: PatientRef & { phoneE164: string | null }
@@ -249,12 +250,19 @@ export type AssistantBriefing = {
   counts: { total: number; done: number; noShow: number; waiting: number }
   appointments: {
     id: string
+    /** For marking the visit from the card (K-053). */
+    version: number
     startsAt: string
     endsAt: string
-    status: "scheduled" | "completed" | "cancelled" | "no_show"
+    status: "scheduled" | "arrived" | "completed" | "cancelled" | "no_show"
     title: string | null
     doctorName: string | null
-    patient: PatientRef & { phoneE164: string | null }
+    patient: PatientRef & {
+      phoneE164: string | null
+      /** Veterinary clinics (K-053); null for dental patients. */
+      animal: { species: Species } | null
+      owner: { kind: ClientKind; firstName: string; lastName: string | null } | null
+    }
     /** Current medical history (clinical.read); null: never recorded. */
     anamnesis?: AnamnesisData | null
     /** Kuruş; positive: the patient owes (finance.collect). */

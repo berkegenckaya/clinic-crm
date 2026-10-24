@@ -71,7 +71,7 @@ describe("clinic isolation through the API", () => {
     const branchA = (await a.client.get("/branches")).body[0].id
     const res = await b.client.post("/units", { branchId: branchA, name: "Koltuk 1" })
     expect(res.body.code).toBe("INVALID_BRANCH")
-    expect((await a.client.get("/units")).body).toEqual([])
+    expect((await a.client.get("/units")).body).toHaveLength(1)
   })
 
   it("cannot switch into a clinic the user does not belong to", async () => {
@@ -125,6 +125,19 @@ describe("patients", () => {
       expect((await client.get(`/patients?q=${encodeURIComponent(q)}`)).body.items, q).toHaveLength(
         1,
       )
+  })
+
+  it("finds a patient by file no; '#n' matches only the file no", async () => {
+    const { client } = await signupOwner(app)
+    const a = (await client.post("/patients", { firstName: "Dosya", lastName: "Bir" })).body
+    await client.post("/patients", { firstName: "Dosya", lastName: "İki", phone: "05321234567" })
+    const ids = async (q: string) =>
+      (await client.get(`/patients?q=${encodeURIComponent(q)}`)).body.items.map(
+        (p: { id: string }) => p.id,
+      )
+    expect(await ids(`#${a.fileNo}`)).toEqual([a.id])
+    expect(await ids(String(a.fileNo))).toContain(a.id)
+    expect(await ids("#999")).toEqual([])
   })
 
   it("rejects stale edits (optimistic locking)", async () => {

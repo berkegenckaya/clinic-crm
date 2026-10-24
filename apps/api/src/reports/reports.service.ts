@@ -310,7 +310,7 @@ export class ReportsService {
       const active = await tx.execute<{ active: number; active_new: number }>(sql`
         with seen as (
           select a.patient_id from app.appointments a
-          where a.status in ('scheduled', 'completed')
+          where a.status in ('scheduled', 'arrived', 'completed')
             and a.starts_at >= ${p.from} and a.starts_at < ${p.to} and a.starts_at <= now()
           union
           select tp.patient_id from app.treatment_plan_items i

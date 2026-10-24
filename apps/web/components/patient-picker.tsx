@@ -23,7 +23,7 @@ import { errorMessage } from "@/lib/errors"
 import { formatPhone } from "@/lib/format"
 import type { Page, Patient, PatientListItem } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { ownerName, SPECIES_LABELS } from "@/lib/vet"
+import { patientLabel } from "@/lib/vet"
 import { useVertical } from "@/components/vertical-provider"
 
 export type PickedPatient = Pick<
@@ -35,13 +35,6 @@ export type PickedPatient = Pick<
 const NewAnimalDialog = dynamic(() =>
   import("@/components/vet/new-animal-dialog").then((m) => m.NewAnimalDialog),
 )
-
-/** Vet: "Pamuk (Kedi) — Ahmet Yılmaz"; dental: "Ayşe Yılmaz". */
-function patientLabel(p: PickedPatient, vet: boolean) {
-  if (!vet) return `${p.firstName} ${p.lastName}`
-  const species = p.animal ? ` (${SPECIES_LABELS[p.animal.species]})` : ""
-  return `${p.firstName}${species}${p.owner ? ` — ${ownerName(p.owner)}` : ""}`
-}
 
 /** Searchable patient select; can register a new patient (name + phone) inline. */
 export function PatientPicker({

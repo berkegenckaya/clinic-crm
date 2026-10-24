@@ -10,6 +10,7 @@ export const INVENTORY_CATEGORIES = [
   "medicine",
   "hygiene",
   "equipment",
+  "vaccine",
   "other",
 ] as const
 export type InventoryCategory = (typeof INVENTORY_CATEGORIES)[number]
@@ -35,6 +36,8 @@ export const inventoryItemSchema = z.object({
   supplier: text(200).optional(),
   code: text(100).optional(),
   notes: text(1000).optional(),
+  /** Veterinary: the application type the product is given as (K-050). */
+  vaccineTypeId: uuid.nullable().optional(),
 })
 export const updateInventoryItemSchema = z.object({
   name: text(200).min(1).optional(),
@@ -45,6 +48,7 @@ export const updateInventoryItemSchema = z.object({
   supplier: text(200).nullable().optional(),
   code: text(100).nullable().optional(),
   notes: text(1000).nullable().optional(),
+  vaccineTypeId: uuid.nullable().optional(),
   isActive: z.boolean().optional(),
 })
 
@@ -63,11 +67,18 @@ export const inventoryMovementSchema = z
     unitCost: cost.optional(),
     /** Purchases only: also record the total as a supplies expense (finance.write). */
     recordExpense: z.boolean().optional(),
+    /** Purchases only: batch and expiry date (K-050). */
+    lotNo: text(60).optional(),
+    expiresOn: z.iso.date().optional(),
     note: text(500).optional(),
   })
   .refine((v) => v.kind === "count" || v.quantity > 0, {
     message: "Miktar girin",
     path: ["quantity"],
+  })
+  .refine((v) => v.kind === "in" || (!v.lotNo && !v.expiresOn), {
+    message: "Lot ve SKT yalnız girişte",
+    path: ["lotNo"],
   })
 
 export const listInventoryMovementsSchema = z.object({
@@ -102,6 +113,9 @@ export type InventoryItem = {
   supplier: string | null
   code: string | null
   notes: string | null
+  vaccineTypeId: string | null
+  /** Lot and expiry of the latest purchase that had one (K-050). */
+  lastLot: { lotNo: string | null; expiresOn: string | null } | null
   isActive: boolean
   /** Total over all branches. */
   stock: number
@@ -126,6 +140,10 @@ export type InventoryMovement = {
   /** The treatment that used it, for "use" rows. */
   treatmentName: string | null
   expenseId: string | null
+  lotNo: string | null
+  expiresOn: string | null
+  /** The application that used it ("use" rows, K-050). */
+  vaccinationId: string | null
   note: string | null
   memberName: string | null
   createdAt: string

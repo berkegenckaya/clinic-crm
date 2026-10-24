@@ -185,7 +185,9 @@ export function AppointmentOverview({
 }) {
   const { list, now } = usePatientAppointments(patientId)
   const all = list.data ?? []
-  const next = all.find((a) => a.status === "scheduled" && Date.parse(a.startsAt) >= now)
+  const next = all.find(
+    (a) => (a.status === "scheduled" || a.status === "arrived") && Date.parse(a.startsAt) >= now,
+  )
   const last = [...all]
     .reverse()
     .find((a) => Date.parse(a.startsAt) < now && a.status !== "cancelled")

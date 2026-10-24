@@ -7,6 +7,9 @@ import {
   defaultTemplatesFor,
   hasPermission,
   messageLink,
+  REPEAT_AUDIENCES,
+  reminderRule,
+  reminderState,
   type AudienceRow,
   type ListMessagesInput,
   type MessageAudience,
@@ -20,14 +23,16 @@ import {
   type SendMessagesInput,
   type UpdateMessageInput,
   type UpdateMessageTemplateInput,
+  nextOpenDay,
 } from "@clinic/contracts"
-import { clients, clinics, messages, messageTemplates, patients } from "@clinic/db"
+import { branches, clients, clinics, messages, messageTemplates, patients } from "@clinic/db"
 import type { ClinicScopedActor } from "../common/actor.js"
 import { badRequest, forbidden, notFound } from "../common/errors.js"
 import { AuditService } from "../audit/audit.service.js"
 import { addDays, dayStart, lira, localDay, localTime } from "../assistant/time.js"
 import { DbService, type Tx } from "../db/db.service.js"
 import { FinanceService, today } from "../finance/finance.service.js"
+import { openDuesSql } from "../veterinary/open-dues.sql.js"
 import { SmsService } from "./sms/sms.service.js"
 
 /** Who may see each list (on top of messages.send). */
@@ -67,6 +72,8 @@ const longDate = (day: string) =>
   new Intl.DateTimeFormat("tr-TR", { day: "numeric", month: "long", weekday: "long" }).format(
     new Date(`${day}T12:00:00Z`),
   )
+const weekday = (day: string) =>
+  new Intl.DateTimeFormat("tr-TR", { weekday: "long" }).format(new Date(`${day}T12:00:00Z`))
 
 /**
  * Patient messaging (K-032). Lists who needs a reminder, keeps templates and
@@ -177,7 +184,9 @@ export class MessagingService {
     const purpose = AUDIENCE_PURPOSE[audience]
     const { clinicName, tz, settings } = await this.db.tx(actor, (tx) => this.clinic(tx, actor))
     const base = { klinik: clinicName }
-    let rows: Omit<AudienceRow, "lastMessageAt" | "consent">[] = []
+    let rows: Omit<AudienceRow, "lastMessageAt" | "consent" | "reminderCount" | "reminderState">[] =
+      []
+    let day: string | undefined
 
     if (audience === "debtors") {
       rows = (await this.finance.debtors(actor)).map((d) => ({
@@ -210,9 +219,10 @@ export class MessagingService {
           },
         }))
     } else {
-      rows = await this.db.tx(actor, (tx) =>
-        this.patientAudience(tx, audience, tz, base, settings.vaccineReminderDays),
-      )
+      rows = await this.db.tx(actor, async (tx) => {
+        if (audience === "tomorrow") day = await this.nextWorkDay(tx, tz)
+        return this.patientAudience(tx, audience, tz, base, settings.vaccineReminderDays, day)
+      })
     }
 
     rows = rows.slice(0, MAX_ROWS)
@@ -231,8 +241,14 @@ export class MessagingService {
         : new Map<string, boolean>()
       const sent = ids.length
         ? (
-            await tx.execute<{ patient_id: string; related_id: string | null; at: string }>(sql`
-              select patient_id, related_id, max(created_at) as at from app.messages
+            await tx.execute<{
+              patient_id: string
+              related_id: string | null
+              at: string
+              n: number
+            }>(sql`
+              select patient_id, related_id, max(created_at) as at, count(*)::int as n
+              from app.messages
               where purpose = ${purpose} and status in ('prepared', 'queued', 'sent')
                 and patient_id in (${sql.join(
                   ids.map((i) => sql`${i}`),
@@ -244,8 +260,11 @@ export class MessagingService {
           ).rows
         : []
       const owners = actor.vertical === "vet" ? await this.owners(tx, ids) : null
+      const rule = reminderRule(settings)
+      const repeats = REPEAT_AUDIENCES.has(audience)
       return {
         audience,
+        ...(day ? { day } : {}),
         purpose,
         commercial,
         rows: rows.map((r) => {
@@ -267,10 +286,18 @@ export class MessagingService {
               s.patient_id === r.patient.id &&
               (r.relatedId ? s.related_id === r.relatedId : s.related_id === null),
           )
+          const lastMessageAt = hit ? new Date(hit.at).toISOString() : null
+          const reminderCount = hit?.n ?? 0
           return {
             ...r,
             consent: consent.get(r.patient.id) ?? false,
-            lastMessageAt: hit ? new Date(hit.at).toISOString() : null,
+            lastMessageAt,
+            reminderCount,
+            reminderState: repeats
+              ? reminderState({ count: reminderCount, lastAt: lastMessageAt }, rule)
+              : lastMessageAt
+                ? "reminded"
+                : "pending",
           }
         }),
       }
@@ -414,6 +441,18 @@ export class MessagingService {
     return { clinicName: c!.name, tz: c!.tz, settings: c!.settings }
   }
 
+  /** Next day any active branch is open: the "next working day" reminder list (K-053). */
+  private async nextWorkDay(tx: Tx, tz: string) {
+    const rows = await tx
+      .select({ hours: branches.workingHours })
+      .from(branches)
+      .where(eq(branches.isActive, true))
+    return nextOpenDay(
+      rows.map((r) => r.hours),
+      today(tz),
+    )
+  }
+
   /** Owner of each animal; an organisation's name goes to {ad} with an empty {soyad}. */
   private async owners(tx: Tx, patientIds: string[]) {
     if (!patientIds.length)
@@ -449,7 +488,8 @@ export class MessagingService {
     tz: string,
     base: { klinik: string },
     vaccineReminderDays = VACCINE_REMINDER_DAYS,
-  ): Promise<Omit<AudienceRow, "lastMessageAt" | "consent">[]> {
+    workDay?: string,
+  ): Promise<Omit<AudienceRow, "lastMessageAt" | "consent" | "reminderCount" | "reminderState">[]> {
     const day = today(tz)
     const person = (r: Record<string, unknown>) => ({
       patient: {
@@ -469,7 +509,7 @@ export class MessagingService {
     if (audience === "tomorrow" || audience === "no_show") {
       const [from, to] =
         audience === "tomorrow"
-          ? [dayStart(addDays(day, 1), tz), dayStart(addDays(day, 2), tz)]
+          ? [dayStart(workDay!, tz), dayStart(addDays(workDay!, 1), tz)]
           : [dayStart(addDays(day, -NO_SHOW_DAYS), tz), dayStart(addDays(day, 1), tz)]
       const r = await tx.execute<Record<string, unknown>>(sql`
         select a.id, a.starts_at, a.patient_id, p.file_no, p.first_name, p.last_name,
@@ -479,12 +519,12 @@ export class MessagingService {
         left join app.memberships m on m.id = a.doctor_id
         left join app.users u on u.id = m.user_id
         where a.starts_at >= ${from} and a.starts_at < ${to}
-          and a.status = ${audience === "tomorrow" ? "scheduled" : "no_show"}
+          and ${audience === "tomorrow" ? sql`a.status in ('scheduled', 'arrived')` : sql`a.status = 'no_show'`}
           ${
             audience === "no_show"
               ? sql`and not exists (select 1 from app.appointments b
                     where b.patient_id = a.patient_id and b.starts_at > a.starts_at
-                      and b.status in ('scheduled', 'completed'))`
+                      and b.status in ('scheduled', 'arrived', 'completed'))`
               : sql``
           }
         order by a.starts_at`)
@@ -494,7 +534,7 @@ export class MessagingService {
         return {
           ...person(x),
           relatedId: x.id as string,
-          detail: `${audience === "tomorrow" ? "Yarın" : longDate(d)} ${t}${x.doctor ? ` · ${x.doctor}` : ""}`,
+          detail: `${audience === "tomorrow" ? (workDay === addDays(day, 1) ? "Yarın" : weekday(d)) : longDate(d)} ${t}${x.doctor ? ` · ${x.doctor}` : ""}`,
           vars: {
             ...names(x),
             tarih: longDate(d),
@@ -506,14 +546,14 @@ export class MessagingService {
     }
 
     if (audience === "vaccines") {
-      // Open due dates only: a later dose closes the earlier one (K-046).
+      // Open due dates only: a later dose closes the earlier one (K-046); open package items count (K-050).
       const r = await tx.execute<Record<string, unknown>>(sql`
         select v.id, v.name, v.next_due_on::text as due, (v.next_due_on - ${day}::date)::int as left_days,
                v.patient_id, p.file_no, p.first_name, p.last_name, p.phone_e164
-        from app.vaccinations v
+        from ${openDuesSql} v
         join app.patients p on p.id = v.patient_id and p.deleted_at is null
         left join app.animal_profiles a on a.patient_id = p.id
-        where v.next_due_on is not null and v.superseded_by is null and a.deceased_at is null
+        where a.deceased_at is null
           and v.next_due_on between ${addDays(day, -VACCINE_LATE_DAYS)}::date
                                 and ${addDays(day, vaccineReminderDays)}::date
         order by v.next_due_on, p.first_name
@@ -547,7 +587,7 @@ export class MessagingService {
         where lv.at < now() - make_interval(days => ${RECALL_DAYS})
           and lv.at > now() - interval '3 years'
           and not exists (select 1 from app.appointments a
-                          where a.patient_id = lv.patient_id and a.status = 'scheduled'
+                          where a.patient_id = lv.patient_id and a.status in ('scheduled', 'arrived')
                             and a.starts_at > now())
         order by lv.at
         limit ${MAX_ROWS}`)

@@ -1,7 +1,7 @@
 "use client"
 
 import { useQuery } from "@tanstack/react-query"
-import type { Vaccination } from "@clinic/contracts"
+import type { ClinicalVisit, LabResult, Prescription, Vaccination } from "@clinic/contracts"
 import { useParams, useSearchParams } from "next/navigation"
 import { useEffect, useRef, useState } from "react"
 import { AnamnesisSummary, useAnamnesis } from "@/components/anamnesis/patient-anamnesis"
@@ -25,33 +25,41 @@ import {
 } from "@/lib/clinical"
 import { errorMessage } from "@/lib/errors"
 import { AnimalIdentity, VaccineCardDoc } from "./vaccine-card"
+import { LabDoc, PrescriptionDoc, VisitDoc } from "./visit-print"
 import { formatDate, formatDateTime, formatPhone, GENDER_LABELS } from "@/lib/format"
 import type { AnimalInfo, Appointment, Branch, Clinic, Patient } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
-type Doc = "plan" | "history" | "file" | "vaccines"
-const DOCS = ["plan", "history", "file", "vaccines"] as const
+type Doc = (typeof DOCS)[number]
+const DOCS = ["plan", "history", "file", "vaccines", "visit", "prescription", "lab"] as const
 const TITLES: Record<Doc, string> = {
   plan: "Tedavi Planı ve Fiyat Teklifi",
   history: "Yapılan Tedaviler",
   file: "Hasta Dosyası",
   vaccines: "Aşı Karnesi",
+  visit: "Muayene Raporu",
+  prescription: "Reçete",
+  lab: "Tahlil Sonucu",
 }
 const EXPORT_KIND = {
   plan: "treatment_plan",
   history: "treatment_history",
   file: "patient_file",
   vaccines: "vaccine_card",
+  visit: "visit_record",
+  prescription: "prescription",
+  lab: "lab_result",
 } as const
 
 const qs = (o: Record<string, string>) => `?${new URLSearchParams(o)}`
 
-/** `/print/patients/:id?doc=plan&plan=…|history|file|vaccines` (K-022, K-046). */
+/** `/print/patients/:id?doc=plan&plan=…|history|file|vaccines|visit&record=…|prescription&record=…|lab&record=…` (K-022, K-046, K-051, K-052). */
 export function PatientPrint() {
   const { id } = useParams<{ id: string }>()
   const search = useSearchParams()
   const doc = DOCS.find((d) => d === search.get("doc")) ?? "file"
   const planId = search.get("plan")
+  const recordId = search.get("record")
   const me = useMe().data!
 
   const patient = useQuery({
@@ -74,17 +82,33 @@ export function PatientPrint() {
     queryFn: () => api.get<TreatmentPlan[]>(`/patients/${id}/treatment-plans`),
   })
   const anamnesis = useAnamnesis(id, doc === "file")
-  // Aşı karnesi (vet, K-046).
+  // Aşı karnesi (vet, K-046), muayene raporu ve reçete (K-051).
   const vaccines = doc === "vaccines"
+  const animalDoc = vaccines || doc === "visit" || doc === "prescription" || doc === "lab"
   const animal = useQuery({
     queryKey: ["patients", "animal", id],
     queryFn: () => api.get<AnimalInfo>(`/patients/${id}/animal`),
-    enabled: vaccines,
+    enabled: animalDoc,
   })
   const vaccinations = useQuery({
     queryKey: ["vaccinations", id],
     queryFn: () => api.get<Vaccination[]>(`/patients/${id}/vaccinations`),
-    enabled: vaccines,
+    enabled: vaccines || doc === "visit",
+  })
+  const visits = useQuery({
+    queryKey: ["visits", id],
+    queryFn: () => api.get<ClinicalVisit[]>(`/patients/${id}/visits`),
+    enabled: doc === "visit" || doc === "prescription",
+  })
+  const prescriptions = useQuery({
+    queryKey: ["prescriptions", id],
+    queryFn: () => api.get<Prescription[]>(`/patients/${id}/prescriptions`),
+    enabled: doc === "visit" || doc === "prescription",
+  })
+  const labs = useQuery({
+    queryKey: ["lab-results", id],
+    queryFn: () => api.get<LabResult[]>(`/patients/${id}/lab-results`),
+    enabled: doc === "lab",
   })
   const [range] = useState(() => {
     const now = new Date()
@@ -105,11 +129,17 @@ export function PatientPrint() {
     plans,
     findings,
     ...(doc === "file" && dental ? [anamnesis] : []),
-    ...(vaccines ? [animal, vaccinations] : []),
+    ...(animalDoc ? [animal] : []),
+    ...(vaccines || doc === "visit" ? [vaccinations] : []),
+    ...(doc === "visit" || doc === "prescription" ? [visits, prescriptions] : []),
+    ...(doc === "lab" ? [labs] : []),
   ]
   const error = queries.find((q) => q.isError)?.error
   const ready = queries.every((q) => q.isSuccess)
   const plan = plans.data?.find((p) => p.id === planId)
+  const visit = doc === "visit" ? visits.data?.find((v) => v.id === recordId) : undefined
+  const rx = doc === "prescription" ? prescriptions.data?.find((r) => r.id === recordId) : undefined
+  const lab = doc === "lab" ? labs.data?.find((r) => r.id === recordId) : undefined
 
   // Audit once the document is on screen (KVKK: who exported which patient).
   const recorded = useRef(false)
@@ -120,11 +150,14 @@ export function PatientPrint() {
       .post(`/patients/${id}/exports`, {
         kind: EXPORT_KIND[doc],
         ...(doc === "plan" && planId ? { planId } : {}),
+        ...((doc === "visit" || doc === "prescription" || doc === "lab") && recordId
+          ? { recordId }
+          : {}),
       })
       .catch(() => {})
     const p = patient.data!
     document.title = `${TITLES[doc]} - ${p.firstName} ${p.lastName}`
-  }, [ready, doc, id, planId, patient.data])
+  }, [ready, doc, id, planId, recordId, patient.data])
 
   if (error) return <p className="text-destructive">{errorMessage(error)}</p>
   if (!ready)
@@ -134,6 +167,9 @@ export function PatientPrint() {
       </div>
     )
   if (doc === "plan" && !plan) return <p>Tedavi planı bulunamadı.</p>
+  if (doc === "visit" && !visit) return <p>Muayene bulunamadı.</p>
+  if (doc === "prescription" && !rx) return <p>Reçete bulunamadı.</p>
+  if (doc === "lab" && !lab) return <p>Tahlil bulunamadı.</p>
 
   const p = patient.data!
   const branch = branches.data?.find((b) => b.isActive) ?? branches.data?.[0]
@@ -157,8 +193,8 @@ export function PatientPrint() {
         </div>
       </header>
 
-      {vaccines ? <AnimalIdentity patient={p} animal={animal.data!} /> : null}
-      <dl className={cn("grid grid-cols-3 gap-4", vaccines && "hidden")}>
+      {animalDoc ? <AnimalIdentity patient={p} animal={animal.data!} /> : null}
+      <dl className={cn("grid grid-cols-3 gap-4", animalDoc && "hidden")}>
         <Info label="Hasta">
           {p.firstName} {p.lastName}
         </Info>
@@ -176,6 +212,25 @@ export function PatientPrint() {
       {doc === "plan" ? <PlanDoc plan={plan!} findings={findings.data!} /> : null}
       {doc === "history" ? <HistoryTable plans={plans.data!} /> : null}
       {vaccines ? <VaccineCardDoc vaccinations={vaccinations.data!} /> : null}
+      {visit ? (
+        <VisitDoc
+          visit={visit}
+          prescriptions={prescriptions.data!.filter((r) => r.visitId === visit.id)}
+          vaccinations={vaccinations.data!.filter((s) => s.visitId === visit.id)}
+        />
+      ) : null}
+      {rx ? <PrescriptionDoc rx={rx} weightKg={rxWeight(rx, visits.data!)} /> : null}
+      {lab ? (
+        <LabDoc
+          result={lab}
+          earlier={labs.data!.filter(
+            (r) =>
+              r.id !== lab.id &&
+              r.takenOn <= lab.takenOn &&
+              (lab.panelId ? r.panelId === lab.panelId : r.panelName === lab.panelName),
+          )}
+        />
+      ) : null}
       {doc === "file" ? (
         <FileDoc
           patient={p}
@@ -191,6 +246,16 @@ export function PatientPrint() {
         oluşturuldu. Bu belge kişisel sağlık verisi içerir; KVKK kapsamında korunmalıdır.
       </footer>
     </article>
+  )
+}
+
+/** The prescription's visit weight, else the last one weighed by then. */
+function rxWeight(rx: Prescription, visits: ClinicalVisit[]) {
+  const own = visits.find((v) => v.id === rx.visitId)
+  if (own?.weightKg != null) return own.weightKg
+  return (
+    visits.find((v) => v.weightKg != null && v.visitedAt.slice(0, 10) <= rx.issuedOn)?.weightKg ??
+    null
   )
 }
 

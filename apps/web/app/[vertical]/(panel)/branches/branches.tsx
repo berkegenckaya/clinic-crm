@@ -2,7 +2,16 @@
 
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Armchair, Building2, MapPin, MoreHorizontal, Pencil, Phone, Plus } from "lucide-react"
+import {
+  Armchair,
+  Building2,
+  DoorOpen,
+  MapPin,
+  MoreHorizontal,
+  Pencil,
+  Phone,
+  Plus,
+} from "lucide-react"
 import { useState } from "react"
 import { useForm } from "react-hook-form"
 import { toast } from "sonner"
@@ -38,6 +47,7 @@ import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
+import { useUnitTerm, useVertical } from "@/components/vertical-provider"
 import { useCan } from "@/hooks/use-me"
 import { api } from "@/lib/api"
 import { errorMessage } from "@/lib/errors"
@@ -115,6 +125,8 @@ function BranchDialog({ state, onClose }: { state: BranchDialogState; onClose: (
 
 function UnitDialog({ state, onClose }: { state: UnitDialogState; onClose: () => void }) {
   const queryClient = useQueryClient()
+  const vet = useVertical() === "vet"
+  const term = useUnitTerm()
   const editing = state?.mode === "edit" ? state.unit : null
   const form = useForm<z.input<typeof unitForm>, unknown, z.output<typeof unitForm>>({
     resolver: zodResolver(unitForm),
@@ -127,7 +139,7 @@ function UnitDialog({ state, onClose }: { state: UnitDialogState; onClose: () =>
       else if (state?.mode === "create")
         await api.post("/units", { branchId: state.branchId, name: v.name })
       await queryClient.invalidateQueries({ queryKey: ["units"] })
-      toast.success(editing ? "Ünit güncellendi" : "Ünit eklendi")
+      toast.success(`${term.one} ${editing ? "güncellendi" : "eklendi"}`)
       onClose()
     } catch (e) {
       toast.error(errorMessage(e))
@@ -138,15 +150,19 @@ function UnitDialog({ state, onClose }: { state: UnitDialogState; onClose: () =>
     <Dialog open={!!state} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>
-          <DialogTitle>{editing ? "Üniti düzenle" : "Yeni ünit"}</DialogTitle>
+          <DialogTitle>
+            {editing ? (vet ? "Odayı düzenle" : "Üniti düzenle") : `Yeni ${term.lower}`}
+          </DialogTitle>
           <DialogDescription>
-            Ünit, randevu takviminde bir sütundur (koltuk / oda).
+            {vet
+              ? "Her muayene odası randevu takviminde bir sütundur."
+              : "Ünit, randevu takviminde bir sütundur (koltuk / oda)."}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} noValidate className="grid gap-5">
           <TextField
-            label="Ünit adı"
-            placeholder="Ünit 1"
+            label={`${term.one} adı`}
+            placeholder={vet ? "Muayene 1" : "Ünit 1"}
             registration={form.register("name")}
             error={form.formState.errors.name}
           />
@@ -167,6 +183,8 @@ function UnitDialog({ state, onClose }: { state: UnitDialogState; onClose: () =>
 
 export function Branches() {
   const queryClient = useQueryClient()
+  const vet = useVertical() === "vet"
+  const term = useUnitTerm()
   const canManage = useCan("branches.manage")
   const [branchDialog, setBranchDialog] = useState<BranchDialogState>(null)
   const [unitDialog, setUnitDialog] = useState<UnitDialogState>(null)
@@ -194,8 +212,12 @@ export function Branches() {
   return (
     <>
       <PageHeader
-        title="Şubeler ve üniteler"
-        description="Kliniğinizin şubeleri ve her şubedeki tedavi üniteleri."
+        title={`Şubeler ve ${term.manyLower}`}
+        description={
+          vet
+            ? "Kliniğinizin şubeleri ve her şubedeki muayene odaları."
+            : "Kliniğinizin şubeleri ve her şubedeki tedavi üniteleri."
+        }
         actions={
           canManage ? (
             <Button onClick={() => setBranchDialog({ mode: "create" })}>
@@ -256,20 +278,20 @@ export function Branches() {
                   </CardHeader>
                   <CardContent className="grid gap-2">
                     <div className="flex items-center justify-between">
-                      <span className="text-sm font-medium">Üniteler</span>
+                      <span className="text-sm font-medium">{term.many}</span>
                       {canManage && b.isActive ? (
                         <Button
                           variant="ghost"
                           size="sm"
                           onClick={() => setUnitDialog({ mode: "create", branchId: b.id })}
                         >
-                          <Plus /> Ünit ekle
+                          <Plus /> {term.one} ekle
                         </Button>
                       ) : null}
                     </div>
                     {branchUnits.length === 0 ? (
                       <p className="rounded-lg border border-dashed p-4 text-center text-sm text-muted-foreground">
-                        Henüz ünit yok. Randevu takvimi için en az bir ünit ekleyin.
+                        Henüz {term.lower} yok. Randevu takvimi için en az bir {term.lower} ekleyin.
                       </p>
                     ) : (
                       <ul className="grid gap-1.5 sm:grid-cols-2">
@@ -278,7 +300,11 @@ export function Branches() {
                             key={u.id}
                             className="flex items-center gap-2 rounded-lg border bg-muted/30 py-1.5 pr-1 pl-3 text-sm"
                           >
-                            <Armchair className="size-4 text-muted-foreground" />
+                            {vet ? (
+                              <DoorOpen className="size-4 text-muted-foreground" />
+                            ) : (
+                              <Armchair className="size-4 text-muted-foreground" />
+                            )}
                             <span
                               className={
                                 u.isActive ? "flex-1" : "flex-1 text-muted-foreground line-through"
@@ -292,7 +318,7 @@ export function Branches() {
                                   <Button
                                     variant="ghost"
                                     size="icon-sm"
-                                    aria-label="Ünit işlemleri"
+                                    aria-label={`${term.one} işlemleri`}
                                   >
                                     <MoreHorizontal />
                                   </Button>

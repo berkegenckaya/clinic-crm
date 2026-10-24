@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { Controller, useForm, useWatch } from "react-hook-form"
 import type { z } from "zod"
 import { clientSchema } from "@clinic/contracts"
-import { emptyToUndefined, TextField } from "@/components/form-field"
+import { emptyToUndefined, FormActions, TextField } from "@/components/form-field"
 import { phoneForInput } from "@/components/patient-form"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -167,7 +167,7 @@ export function ClientForm({
         ))}
       </FieldGroup>
 
-      <div className="flex justify-end gap-2">
+      <FormActions>
         {onCancel ? (
           <Button type="button" variant="outline" onClick={onCancel}>
             Vazgeç
@@ -177,7 +177,7 @@ export function ClientForm({
           {isSubmitting ? <Spinner /> : null}
           {submitLabel}
         </Button>
-      </div>
+      </FormActions>
     </form>
   )
 }

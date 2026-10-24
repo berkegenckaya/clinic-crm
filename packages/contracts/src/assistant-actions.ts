@@ -86,7 +86,8 @@ export const ASSISTANT_ACTIONS = {
   },
   "appointment.setStatus": {
     permissions: ["appointments.write"],
-    description: "Randevu durumu: completed=geldi/tamamlandı, no_show=gelmedi, cancelled=iptal",
+    description:
+      "Randevu durumu: arrived=geldi (bekliyor), completed=tamamlandı, no_show=gelmedi, cancelled=iptal",
     input: z.object({ appointmentId: uuid, status: z.enum(APPOINTMENT_STATUSES) }),
   },
   "finding.add": {

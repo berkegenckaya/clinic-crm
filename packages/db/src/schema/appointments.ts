@@ -5,7 +5,13 @@ import { users } from "./identity.js"
 import { patients } from "./patients.js"
 import { branches, memberships, units } from "./tenancy.js"
 
-export const APPOINTMENT_STATUSES = ["scheduled", "completed", "cancelled", "no_show"] as const
+export const APPOINTMENT_STATUSES = [
+  "scheduled",
+  "arrived",
+  "completed",
+  "cancelled",
+  "no_show",
+] as const
 export type AppointmentStatus = (typeof APPOINTMENT_STATUSES)[number]
 
 /**
@@ -61,7 +67,7 @@ export const appointments = app.table(
     check("appointments_time_check", sql`${t.endsAt} > ${t.startsAt}`),
     check(
       "appointments_status_check",
-      sql`${t.status} in ('scheduled', 'completed', 'cancelled', 'no_show')`,
+      sql`${t.status} in ('scheduled', 'arrived', 'completed', 'cancelled', 'no_show')`,
     ),
   ],
 )

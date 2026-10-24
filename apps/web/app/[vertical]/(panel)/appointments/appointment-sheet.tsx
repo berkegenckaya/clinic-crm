@@ -4,13 +4,17 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import {
   Armchair,
   CalendarClock,
+  ClipboardPlus,
+  DoorOpen,
   Pencil,
   Phone,
   Stethoscope,
   Trash2,
   UserRound,
+  Wallet,
 } from "lucide-react"
 import Link from "next/link"
+import { useState } from "react"
 import { toast } from "sonner"
 import {
   AlertDialog,
@@ -23,6 +27,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
+import { PaymentDialog } from "@/components/finance/payment-dialogs"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
 import {
@@ -34,14 +39,16 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { useVertical } from "@/components/vertical-provider"
 import { useCan } from "@/hooks/use-me"
 import { api } from "@/lib/api"
 import { formatDayTitle, STATUS_LABELS, timeOf, wall } from "@/lib/calendar"
 import { errorMessage } from "@/lib/errors"
 import { formatPhone } from "@/lib/format"
 import type { Appointment, AppointmentStatus, Unit } from "@/lib/types"
+import { appointmentLabel } from "@/lib/vet"
 
-const STATUSES: AppointmentStatus[] = ["scheduled", "completed", "no_show", "cancelled"]
+const STATUSES: AppointmentStatus[] = ["scheduled", "arrived", "completed", "no_show", "cancelled"]
 
 function Row({ icon: Icon, children }: { icon: typeof Phone; children: React.ReactNode }) {
   return (
@@ -65,6 +72,10 @@ export function AppointmentSheet({
 }) {
   const queryClient = useQueryClient()
   const canWrite = useCan("appointments.write")
+  const canClinical = useCan("clinical.write")
+  const canCollect = useCan("finance.collect")
+  const vet = useVertical() === "vet"
+  const [paying, setPaying] = useState(false)
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["appointments"] })
 
   const setStatus = useMutation({
@@ -95,9 +106,7 @@ export function AppointmentSheet({
         {a ? (
           <>
             <SheetHeader>
-              <SheetTitle>
-                {a.patient.firstName} {a.patient.lastName}
-              </SheetTitle>
+              <SheetTitle>{appointmentLabel(a, vet)}</SheetTitle>
               <SheetDescription>
                 Dosya #{a.patient.fileNo}
                 {a.title ? ` · ${a.title}` : ""}
@@ -111,7 +120,9 @@ export function AppointmentSheet({
                     {timeOf(a.startsAt)} – {timeOf(a.endsAt)}
                   </span>
                 </Row>
-                <Row icon={Armchair}>{units.find((u) => u.id === a.unitId)?.name ?? "—"}</Row>
+                <Row icon={vet ? DoorOpen : Armchair}>
+                  {units.find((u) => u.id === a.unitId)?.name ?? "—"}
+                </Row>
                 <Row icon={Stethoscope}>{a.doctorName ?? "Hekim atanmadı"}</Row>
                 <Row icon={Phone}>
                   {a.patient.phoneE164 ? (
@@ -132,7 +143,7 @@ export function AppointmentSheet({
                 <ToggleGroup
                   type="single"
                   variant="outline"
-                  className="w-full flex-wrap"
+                  className="grid w-full grid-cols-5"
                   value={a.status}
                   disabled={!canWrite || setStatus.isPending}
                   onValueChange={(v) =>
@@ -140,12 +151,28 @@ export function AppointmentSheet({
                   }
                 >
                   {STATUSES.map((s) => (
-                    <ToggleGroupItem key={s} value={s} className="flex-1">
+                    <ToggleGroupItem key={s} value={s} className="px-1 text-[13px]">
                       {STATUS_LABELS[s]}
                     </ToggleGroupItem>
                   ))}
                 </ToggleGroup>
               </div>
+              {canClinical || canCollect ? (
+                <div className="flex flex-wrap gap-2">
+                  {canClinical ? (
+                    <Button variant="secondary" asChild className="flex-1">
+                      <Link href={`/patients/${a.patientId}?tab=${vet ? "visits" : "treatment"}`}>
+                        <ClipboardPlus /> {vet ? "Muayene gir" : "Tedavi gir"}
+                      </Link>
+                    </Button>
+                  ) : null}
+                  {canCollect ? (
+                    <Button variant="secondary" className="flex-1" onClick={() => setPaying(true)}>
+                      <Wallet /> Tahsilat al
+                    </Button>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
             <SheetFooter className="flex-row flex-wrap gap-2">
               <Button variant="outline" asChild className="flex-1">
@@ -191,6 +218,14 @@ export function AppointmentSheet({
                 </>
               ) : null}
             </SheetFooter>
+            {canCollect ? (
+              <PaymentDialog
+                patientId={a.patientId}
+                patientName={appointmentLabel(a, vet)}
+                open={paying}
+                onOpenChange={setPaying}
+              />
+            ) : null}
           </>
         ) : null}
       </SheetContent>

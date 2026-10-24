@@ -48,6 +48,13 @@ export class AppointmentsController {
     return this.appointments.busy(actor, query)
   }
 
+  /** Past appointments still scheduled/arrived, for the dashboard (K-053). */
+  @RequirePermission("appointments.read")
+  @Get("open")
+  open(@CurrentActor() actor: ClinicScopedActor) {
+    return this.appointments.open(actor)
+  }
+
   @RequirePermission("appointments.read")
   @Get(":id")
   get(@CurrentActor() actor: ClinicScopedActor, @Param("id", uuid) id: string) {

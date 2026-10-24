@@ -98,7 +98,10 @@ describe("patient files (K-035)", () => {
     expect((await put(res.body.upload.url, Buffer.alloc(5), "image/png")).json().code).toBe(
       "CONTENT_TYPE_MISMATCH",
     )
-    const forged = res.body.upload.url.replace(/.$/, (c: string) => (c === "A" ? "B" : "A"))
+    // Flip the top bit of the last base64url char: its low bits are padding,
+    // so "A"→"B" can decode to the same signature.
+    const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+    const forged = res.body.upload.url.replace(/.$/, (c: string) => B64[B64.indexOf(c) ^ 32]!)
     expect((await put(forged, Buffer.alloc(5), "application/pdf")).statusCode).toBe(403)
     // A view link cannot be used to upload.
     expect(

@@ -1,6 +1,7 @@
 "use client"
 
 import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { freeStarts, nextOpenDay, openRanges } from "@clinic/contracts"
 import { TriangleAlert } from "lucide-react"
 import { useState } from "react"
 import { toast } from "sonner"
@@ -38,7 +39,9 @@ import {
 } from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
-import { api, ApiError } from "@/lib/api"
+import { useUnitTerm, useVertical } from "@/components/vertical-provider"
+import { useMe } from "@/hooks/use-me"
+import { api, ApiError, qs } from "@/lib/api"
 import {
   addMinutes,
   DURATIONS,
@@ -54,8 +57,20 @@ import {
 } from "@/lib/calendar"
 import { errorMessage } from "@/lib/errors"
 import type { Appointment, AppointmentConflict, Branch, Clinic, Member, Unit } from "@/lib/types"
+import { cn } from "@/lib/utils"
+import { appointmentLabel } from "@/lib/vet"
 
 const NONE = "__none"
+/** Free start chips shown under the date and time. */
+const FREE_CHIPS = 8
+
+type BusySlot = {
+  id: string
+  unitId: string
+  doctorId: string | null
+  startsAt: string
+  endsAt: string
+}
 
 export type AppointmentDraft = {
   date: Date
@@ -64,6 +79,8 @@ export type AppointmentDraft = {
   unitId?: string
   doctorId?: string
   patient?: PickedPatient
+  /** The time is only a guess: show the first free start until the user picks one (K-053). */
+  pickFree?: boolean
 }
 
 export type CalendarResources = {
@@ -79,6 +96,7 @@ export type CalendarResources = {
  */
 export function useSaveAppointment() {
   const queryClient = useQueryClient()
+  const unitTerm = useUnitTerm()
   const [pending, setPending] = useState<{
     conflicts: AppointmentConflict[]
     retry: () => Promise<boolean>
@@ -129,7 +147,13 @@ export function useSaveAppointment() {
               {pending?.conflicts.map((c) => (
                 <li key={c.id}>
                   {timeOf(c.startsAt)}–{timeOf(c.endsAt)} ·{" "}
-                  {[c.unit && "aynı ünit", c.doctor && "aynı hekim"].filter(Boolean).join(", ")}
+                  {[
+                    c.patient && "aynı hasta",
+                    c.unit && `aynı ${unitTerm.lower}`,
+                    c.doctor && "aynı hekim",
+                  ]
+                    .filter(Boolean)
+                    .join(", ")}
                 </li>
               ))}
             </ul>
@@ -175,6 +199,8 @@ export function AppointmentDialog({
   draft?: AppointmentDraft | null
   resources: CalendarResources
 }) {
+  const vet = useVertical() === "vet"
+  const unitTerm = useUnitTerm()
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-lg">
@@ -182,8 +208,8 @@ export function AppointmentDialog({
           <DialogTitle>{appointment ? "Randevuyu düzenle" : "Yeni randevu"}</DialogTitle>
           <DialogDescription>
             {appointment
-              ? `${appointment.patient.firstName} ${appointment.patient.lastName}`
-              : "Hasta, saat ve ünit seçin."}
+              ? appointmentLabel(appointment, vet)
+              : `Hasta, saat ve ${unitTerm.lower} seçin.`}
           </DialogDescription>
         </DialogHeader>
         {open ? (
@@ -212,6 +238,9 @@ function AppointmentForm({
   onDone: () => void
 }) {
   const { branches, units, doctors, slotMinutes } = resources
+  const me = useMe().data
+  const vet = useVertical() === "vet"
+  const unitTerm = useUnitTerm()
   const activeUnits = units.filter((u) => u.isActive || u.id === appointment?.unitId)
   const start = appointment ? wall(appointment.startsAt) : null
 
@@ -230,12 +259,66 @@ function AppointmentForm({
   const [unitId, setUnitId] = useState(
     appointment?.unitId ?? draft?.unitId ?? activeUnits[0]?.id ?? "",
   )
-  const [doctorId, setDoctorId] = useState(appointment?.doctorId ?? draft?.doctorId ?? NONE)
+  // A doctor booking for themself is the usual case (K-053).
+  const [doctorId, setDoctorId] = useState(
+    appointment
+      ? (appointment.doctorId ?? NONE)
+      : (draft?.doctorId ??
+          (me?.role === "doctor" ? doctors.find((d) => d.userId === me.user.id)?.id : undefined) ??
+          NONE),
+  )
   const [title, setTitle] = useState(appointment?.title ?? "")
   const [notes, setNotes] = useState(appointment?.notes ?? "")
   const [busy, setBusy] = useState(false)
   const [tried, setTried] = useState(false)
+  const [timeTouched, setTimeTouched] = useState(false)
   const { save, confirm } = useSaveAppointment()
+
+  // Free starts of the chosen unit (and doctor) that day, from bookings
+  // without patient data (K-037) so a doctor sees others' slots too.
+  const dayStart = startOfDay(fromDateParam(date))
+  const dayFrom = instant(dayStart)
+  const today = toDateParam(wallNow())
+  const busySlots = useQuery({
+    queryKey: ["appointments", "busy", "day", date],
+    queryFn: () =>
+      api.get<BusySlot[]>(
+        `/appointments/busy${qs({
+          from: dayFrom.toISOString(),
+          to: instant(addMinutes(dayStart, 24 * 60)).toISOString(),
+        })}`,
+      ),
+    enabled: date >= today,
+  })
+  const branch = branches.find((b) => b.id === activeUnits.find((u) => u.id === unitId)?.branchId)
+  const toMin = (iso: string) => Math.round((Date.parse(iso) - dayFrom.getTime()) / 60_000)
+  const taken = (busySlots.data ?? [])
+    .filter(
+      (b) =>
+        b.id !== appointment?.id &&
+        (b.unitId === unitId || (doctorId !== NONE && b.doctorId === doctorId)),
+    )
+    .map((b) => ({ start: toMin(b.startsAt), end: toMin(b.endsAt) }))
+  const open = branch ? openRanges(branch.workingHours, isoWeekday(dayStart)) : []
+  const free =
+    busySlots.data && branch && date >= today
+      ? freeStarts({
+          open,
+          busy: taken,
+          step: slotMinutes,
+          duration,
+          notBefore: date === today ? minutesOfDay(wallNow()) : undefined,
+        })
+      : null
+  const time =
+    draft?.pickFree && !timeTouched && free?.length && !free.includes(startMinutes)
+      ? free[0]!
+      : startMinutes
+  const pickTime = (m: number) => {
+    setTimeTouched(true)
+    setStartMinutes(m)
+  }
+  const clash = taken.some((b) => time < b.end && time + duration > b.start)
 
   const durations = DURATIONS.includes(duration)
     ? DURATIONS
@@ -246,7 +329,7 @@ function AppointmentForm({
     e.preventDefault()
     setTried(true)
     if (!patient || !unitId) return
-    const startsAt = addMinutes(startOfDay(fromDateParam(date)), startMinutes)
+    const startsAt = addMinutes(dayStart, time)
     const body: Record<string, unknown> = {
       unitId,
       doctorId: doctorId === NONE ? (appointment ? null : undefined) : doctorId,
@@ -272,11 +355,7 @@ function AppointmentForm({
         <Field className="sm:col-span-2" data-invalid={tried && !patient}>
           <FieldLabel htmlFor="ap-patient">Hasta</FieldLabel>
           {appointment ? (
-            <Input
-              id="ap-patient"
-              disabled
-              value={`${appointment.patient.firstName} ${appointment.patient.lastName}`}
-            />
+            <Input id="ap-patient" disabled value={appointmentLabel(appointment, vet)} />
           ) : (
             <PatientPicker
               id="ap-patient"
@@ -298,12 +377,12 @@ function AppointmentForm({
         <div className="grid grid-cols-2 gap-2">
           <Field>
             <FieldLabel htmlFor="ap-time">Saat</FieldLabel>
-            <Select value={String(startMinutes)} onValueChange={(v) => setStartMinutes(Number(v))}>
+            <Select value={String(time)} onValueChange={(v) => pickTime(Number(v))}>
               <SelectTrigger id="ap-time" className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent className="max-h-72">
-                {timeOptions(slotMinutes, startMinutes).map((m) => (
+                {timeOptions(slotMinutes, time).map((m) => (
                   <SelectItem key={m} value={String(m)}>
                     {hhmm(m)}
                   </SelectItem>
@@ -331,11 +410,45 @@ function AppointmentForm({
             </Select>
           </Field>
         </div>
+        {free ? (
+          <div className="grid gap-1.5 sm:col-span-2">
+            <p className="text-muted-foreground text-xs">
+              {free.length
+                ? "Boş saatler"
+                : open.length
+                  ? `Bu gün seçili ${unitTerm.lower} ve hekim için boş saat yok.`
+                  : "Şube bu gün kapalı."}
+              {clash ? <span className="text-destructive"> · Seçili saat dolu</span> : null}
+            </p>
+            {free.length ? (
+              <div className="flex flex-wrap gap-1.5">
+                {free.slice(0, FREE_CHIPS).map((m) => (
+                  <Button
+                    key={m}
+                    type="button"
+                    size="xs"
+                    variant={m === time ? "default" : "outline"}
+                    className={cn("tabular-nums", m === time && "pointer-events-none")}
+                    aria-pressed={m === time}
+                    onClick={() => pickTime(m)}
+                  >
+                    {hhmm(m)}
+                  </Button>
+                ))}
+                {free.length > FREE_CHIPS ? (
+                  <span className="text-muted-foreground self-center text-xs">
+                    +{free.length - FREE_CHIPS} saat daha
+                  </span>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
         <Field data-invalid={tried && !unitId}>
-          <FieldLabel htmlFor="ap-unit">Ünit</FieldLabel>
+          <FieldLabel htmlFor="ap-unit">{unitTerm.one}</FieldLabel>
           <Select value={unitId} onValueChange={setUnitId}>
             <SelectTrigger id="ap-unit" className="w-full" aria-invalid={tried && !unitId}>
-              <SelectValue placeholder="Ünit seçin" />
+              <SelectValue placeholder={`${unitTerm.one} seçin`} />
             </SelectTrigger>
             <SelectContent>
               {branchesWithUnits.map((b) => (
@@ -376,7 +489,9 @@ function AppointmentForm({
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             maxLength={200}
-            placeholder="Örn. Kontrol, dolgu, kanal tedavisi"
+            placeholder={
+              vet ? "Örn. Muayene, aşı, kısırlaştırma" : "Örn. Kontrol, dolgu, kanal tedavisi"
+            }
           />
         </Field>
         <Field className="sm:col-span-2">
@@ -437,13 +552,30 @@ export function useCalendarResources(enabled: boolean): CalendarResources | null
   }
 }
 
-/** Next free-looking start: the next grid step at least 30 minutes from now (clinic time). */
-function nextStart(slot: number): Pick<AppointmentDraft, "date" | "startMinutes"> {
+const isoWeekday = (d: Date) => ((d.getDay() + 6) % 7) + 1
+
+/**
+ * Next free-looking start: the next grid step at least 30 minutes from now
+ * (clinic time) while a branch is still open, else the first opening of the
+ * next open day — Saturday evening → Monday morning (K-053).
+ */
+function nextStart({
+  branches,
+  slotMinutes,
+}: CalendarResources): Pick<AppointmentDraft, "date" | "startMinutes"> {
   const now = wallNow()
-  const minutes = Math.ceil((minutesOfDay(now) + 30) / slot) * slot
-  return minutes < 20 * 60
-    ? { date: now, startMinutes: Math.max(minutes, 9 * 60) }
-    : { date: addMinutes(startOfDay(now), 24 * 60), startMinutes: 9 * 60 }
+  const hours = branches.map((b) => b.workingHours)
+  const after = Math.ceil((minutesOfDay(now) + 30) / slotMinutes) * slotMinutes
+  const today = hours
+    .flatMap((h) => openRanges(h, isoWeekday(now)))
+    .filter((r) => r.end >= after + 30)
+  if (today.length)
+    return { date: now, startMinutes: Math.max(after, Math.min(...today.map((r) => r.start))) }
+  const day = fromDateParam(nextOpenDay(hours, toDateParam(now)))
+  const first = Math.min(
+    ...hours.flatMap((h) => openRanges(h, isoWeekday(day)).map((r) => r.start)),
+  )
+  return { date: day, startMinutes: Number.isFinite(first) ? first : 9 * 60 }
 }
 
 /** "Randevu ver" from anywhere outside the calendar, for a known patient. */
@@ -462,7 +594,12 @@ export function BookAppointmentDialog({
     <AppointmentDialog
       open
       onOpenChange={(o) => !o && onClose()}
-      draft={{ ...nextStart(resources.slotMinutes), patient, doctorId: doctorId ?? undefined }}
+      draft={{
+        ...nextStart(resources),
+        patient,
+        doctorId: doctorId ?? undefined,
+        pickFree: true,
+      }}
       resources={resources}
     />
   )

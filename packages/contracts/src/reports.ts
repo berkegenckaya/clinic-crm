@@ -95,7 +95,10 @@ export type ReportTreatments = {
 }
 
 export type ReportAppointments = {
-  byStatus: { status: "scheduled" | "completed" | "cancelled" | "no_show"; count: number }[]
+  byStatus: {
+    status: "scheduled" | "arrived" | "completed" | "cancelled" | "no_show"
+    count: number
+  }[]
   /** ISO weekday 1 (Mon) – 7, local hour 0–23; cancelled ones excluded. */
   heatmap: { weekday: number; hour: number; count: number }[]
   units: {

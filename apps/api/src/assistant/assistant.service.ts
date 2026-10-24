@@ -10,6 +10,7 @@ import {
   convertToModelMessages,
   generateText,
   isStepCount,
+  Output,
   streamText,
   toUIMessageStream,
   validateUIMessages,
@@ -18,6 +19,7 @@ import {
 } from "ai"
 import { eq } from "drizzle-orm"
 import { createHmac } from "node:crypto"
+import { z } from "zod"
 import {
   assistantMessageMetadataSchema as messageMetadataSchema,
   FEATURE_PERMISSIONS,
@@ -129,6 +131,40 @@ Kurallar:
 - Tarihleri "12 Ekim" gibi, bugüne yakınsa "dün", "3 hafta önce" gibi yaz. Diş numaralarını olduğu gibi kullan (ör. "36 kanal tedavisi").
 - Tıbbi yorum, teşhis veya tedavi önerisi yapma.
 `
+
+const LAB_RULES = `
+Bir veteriner kliniği için laboratuvar sonuç belgesini (PDF veya fotoğraf) okuyup değerleri çıkarıyorsun.
+
+Kurallar:
+- Belgedeki her ölçülen parametreyi bir satır olarak ver; başlık, yorum, hasta/sahip bilgisi satır değildir.
+- code: parametre kliniğin panellerindeki bir koda karşılık geliyorsa (ör. "Lökosit" / "WBC" → WBC, "Üre" / "BUN" → BUN) o kodu yaz; yoksa belgedeki kısaltmayı yaz.
+- name: Türkçe adı (belgede Türkçe ad varsa o). unit: belgedeki birim, yoksa null.
+- value: sayısal sonuç, ondalık nokta ile (ör. "12,5" → 12.5). Sayısal olmayan sonuç ("Negatif", "+2", "Pozitif") text alanına, value null.
+- refLow/refHigh: belgede yazan referans aralığı ("5,5 - 19,5" → 5.5 ve 19.5; "< 10" → refLow null, refHigh 10). Belgede yoksa null; kendin uydurma.
+- panelId: sonuç kliniğin panellerinden birine uyuyorsa onun id'si, yoksa null. panelName: belgedeki tahlilin adı (ör. "Hemogram").
+- takenOn: numune/rapor tarihi YYYY-AA-GG, yoksa null. lab: laboratuvarın adı, yoksa null.
+- Okunamayan değeri tahmin etme, satırı atla. Kişi adı, telefon, adres yazma.
+`
+
+/** What the model returns for a lab document; checked and matched to the panels by LabsService. */
+export const labReadingSchema = z.object({
+  panelId: z.string().nullable(),
+  panelName: z.string().nullable(),
+  takenOn: z.string().nullable(),
+  lab: z.string().nullable(),
+  values: z.array(
+    z.object({
+      code: z.string(),
+      name: z.string(),
+      unit: z.string().nullable(),
+      value: z.number().nullable(),
+      text: z.string().nullable(),
+      refLow: z.number().nullable(),
+      refHigh: z.number().nullable(),
+    }),
+  ),
+})
+export type LabReading = z.infer<typeof labReadingSchema>
 
 const instructions = (
   day: string,
@@ -300,6 +336,73 @@ export class AssistantService {
         }),
       )
       throw new ServiceUnavailableException({ code: "ASSISTANT_ERROR" })
+    }
+  }
+
+  /**
+   * Reads a lab document into values (K-052). The document itself goes to the
+   * model (owner and animal names printed on it included, as with the chat);
+   * the clinic's panels go as names and codes only. Nothing is stored.
+   */
+  async readLabDocument(
+    actor: ClinicScopedActor,
+    input: {
+      patientId: string
+      fileId: string
+      document: { data: Buffer; mediaType: string }
+      panels: { id: string; name: string; codes: string[] }[]
+    },
+  ): Promise<LabReading> {
+    const clinic = await this.clinic(actor)
+    if (!this.model) throw new ServiceUnavailableException({ code: "ASSISTANT_UNAVAILABLE" })
+    if (!clinic.allowed) throw forbidden("FEATURE_DISABLED")
+    if (!clinic.settings.aiAssistant) throw forbidden("ASSISTANT_DISABLED")
+    await this.usage.assertAllowed(actor.clinicId, month(clinic.timezone))
+
+    await this.db.tx(actor, (tx) =>
+      this.audit.record(tx, actor, {
+        action: "assistant.lab_read",
+        entityType: "patient_file",
+        entityId: input.fileId,
+        patientId: input.patientId,
+        meta: { mimeType: input.document.mediaType },
+      }),
+    )
+    try {
+      const { output, totalUsage } = await generateText({
+        model: this.model,
+        instructions: LAB_RULES,
+        messages: [
+          {
+            role: "user",
+            content: [
+              { type: "text", text: `Kliniğin panelleri: ${JSON.stringify(input.panels)}` },
+              {
+                type: "file",
+                data: input.document.data,
+                mediaType: input.document.mediaType,
+                filename: input.document.mediaType === "application/pdf" ? "tahlil.pdf" : undefined,
+              },
+            ],
+          },
+        ],
+        output: Output.object({ schema: labReadingSchema }),
+        maxOutputTokens: 8000,
+        providerOptions: {
+          openai: { store: false, ...tuning(this.env.ASSISTANT_MODEL, "low") },
+        },
+      })
+      await this.usage.record(actor.clinicId, month(clinic.timezone), "lab", totalUsage)
+      return output
+    } catch (error) {
+      // Class and status only: provider errors may echo the document.
+      this.logger.error(
+        JSON.stringify({
+          error: error instanceof Error ? error.constructor.name : typeof error,
+          status: (error as { statusCode?: number }).statusCode,
+        }),
+      )
+      throw new ServiceUnavailableException({ code: "LAB_READ_FAILED" })
     }
   }
 

@@ -7,6 +7,7 @@ import { useState } from "react"
 import { useForm } from "react-hook-form"
 import { toast } from "sonner"
 import { animalSchema, type ClientKind } from "@clinic/contracts"
+import { FormActions } from "@/components/form-field"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
@@ -73,7 +74,7 @@ export function NewAnimalDialog({
         <DialogHeader>
           <DialogTitle>Yeni hasta</DialogTitle>
           <DialogDescription>
-            Sahibi seçin ya da yeni sahip ekleyin; hayvanın adı ve türü zorunlu.
+            Sahibi seçin ya da yeni sahip ekleyin; hayvanın adı ve türü yeter.
           </DialogDescription>
         </DialogHeader>
         {open ? (
@@ -237,10 +238,10 @@ function NewAnimalForm({
 
       <section className="grid gap-3">
         <SectionTitle>Hayvan</SectionTitle>
-        <AnimalFields form={form} />
+        <AnimalFields form={form} compact />
       </section>
 
-      <div className="flex justify-end gap-2">
+      <FormActions>
         <Button type="button" variant="outline" onClick={onCancel}>
           Vazgeç
         </Button>
@@ -248,7 +249,7 @@ function NewAnimalForm({
           {form.formState.isSubmitting ? <Spinner /> : null}
           Kaydet
         </Button>
-      </div>
+      </FormActions>
     </form>
   )
 }

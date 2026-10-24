@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Skeleton } from "@/components/ui/skeleton"
+import { useVertical } from "@/components/vertical-provider"
 import {
   formatDayTitle,
   isSameDay,
@@ -18,6 +19,7 @@ import {
 import { formatPhone } from "@/lib/format"
 import type { Appointment, Unit } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { appointmentLabel } from "@/lib/vet"
 
 /** The calendar's range as a list, one section per day with appointments. */
 export function AppointmentList({
@@ -35,6 +37,7 @@ export function AppointmentList({
   selectedId: string | null
   onSelect: (id: string) => void
 }) {
+  const vet = useVertical() === "vet"
   if (loading) return <Skeleton className="h-[60svh]" />
 
   const unitName = new Map(units.map((u) => [u.id, u.name]))
@@ -106,7 +109,7 @@ export function AppointmentList({
                         a.status === "cancelled" && "line-through",
                       )}
                     >
-                      {a.patient.firstName} {a.patient.lastName}
+                      {appointmentLabel(a, vet)}
                     </span>
                     <span className="block truncate text-xs text-muted-foreground">
                       {[

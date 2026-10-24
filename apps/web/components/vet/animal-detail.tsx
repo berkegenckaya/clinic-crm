@@ -5,10 +5,8 @@ import {
   ArrowLeft,
   ArrowUpRight,
   MessageCircle,
-  Pencil,
   Phone,
   Stethoscope,
-  Trash2,
   TriangleAlert,
   UserX,
 } from "lucide-react"
@@ -19,19 +17,9 @@ import { toast } from "sonner"
 import { AuditList } from "@/components/audit-list"
 import { AccountOverview, BalanceBadge, PatientAccount } from "@/components/finance/patient-account"
 import { PatientFiles } from "@/components/files/patient-files"
+import { PatientActions } from "@/components/patient-actions"
 import { PatientAppointments } from "@/components/patient-appointments"
 import { AppointmentOverview } from "@/components/patient-overview"
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -69,6 +57,8 @@ import { animalAge, ANIMAL_GENDER_LABELS, ownerName, speciesLine } from "@/lib/v
 import { AnimalEditForm, type AnimalChange } from "./animal-edit-form"
 import { AnimalServices } from "./animal-services"
 import { AnimalVaccinations, VaccinationsOverview } from "./animal-vaccinations"
+import { AnimalLabs, LabsOverview } from "./animal-labs"
+import { AnimalVisits, VisitsOverview } from "./animal-visits"
 import { SpeciesIcon } from "./species-icon"
 
 const whatsapp = (e164: string) => `https://wa.me/${e164.replace(/\D/g, "")}`
@@ -136,8 +126,6 @@ export function AnimalDetail() {
   const { id } = useParams<{ id: string }>()
   const router = useRouter()
   const queryClient = useQueryClient()
-  const canWrite = useCan("patients.write")
-  const canDelete = useCan("patients.delete")
   const canAudit = useCan("audit.read")
   const canAppointments = useCan("appointments.read")
   const canClinical = useCan("clinical.read")
@@ -223,6 +211,7 @@ export function AnimalDetail() {
   }
   const profile = a.profile
   const owner = a.owner
+  const accountName = owner ? `${p.firstName} (${ownerName(owner)})` : p.firstName
   const facts = [
     profile ? speciesLine(profile) : null,
     sexText(p, profile?.neutered),
@@ -299,46 +288,21 @@ export function AnimalDetail() {
             )}
           </div>
         </div>
-        <div className="flex flex-wrap gap-2">
-          {canWrite ? (
-            <Button variant="outline" onClick={() => setEditing(true)}>
-              <Pencil /> Düzenle
-            </Button>
-          ) : null}
-          {canDelete ? (
-            <AlertDialog>
-              <AlertDialogTrigger asChild>
-                <Button variant="outline" className="text-destructive hover:text-destructive">
-                  <Trash2 /> Sil
-                </Button>
-              </AlertDialogTrigger>
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>{p.firstName} silinsin mi?</AlertDialogTitle>
-                  <AlertDialogDescription>
-                    Kayıt listelerden kaldırılır. Yasal saklama süresi boyunca arşivde tutulur ve bu
-                    süre sonunda kalıcı olarak silinir.
-                  </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel>Vazgeç</AlertDialogCancel>
-                  <AlertDialogAction
-                    className="bg-destructive text-white hover:bg-destructive/90"
-                    onClick={() => remove.mutate()}
-                  >
-                    Sil
-                  </AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
-          ) : null}
-        </div>
+        <PatientActions
+          patient={p}
+          name={p.firstName}
+          accountName={accountName}
+          onEdit={() => setEditing(true)}
+          onDelete={() => remove.mutate()}
+        />
       </div>
 
       <Tabs value={tab} onValueChange={setTab}>
         <div className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
           <TabsList>
             <TabsTrigger value="info">Bilgiler</TabsTrigger>
+            {canClinical ? <TabsTrigger value="visits">Muayeneler</TabsTrigger> : null}
+            {canClinical ? <TabsTrigger value="labs">Tahliller</TabsTrigger> : null}
             {canClinical ? <TabsTrigger value="vaccines">Aşılar</TabsTrigger> : null}
             {canClinical ? <TabsTrigger value="services">Hizmetler</TabsTrigger> : null}
             {canClinical ? <TabsTrigger value="files">Dosyalar</TabsTrigger> : null}
@@ -382,6 +346,10 @@ export function AnimalDetail() {
               </CardContent>
             </Card>
             {canClinical ? (
+              <VisitsOverview patientId={p.id} onOpen={() => setTab("visits")} />
+            ) : null}
+            {canClinical ? <LabsOverview patientId={p.id} onOpen={() => setTab("labs")} /> : null}
+            {canClinical ? (
               <VaccinationsOverview patientId={p.id} onOpen={() => setTab("vaccines")} />
             ) : null}
             {canClinical ? (
@@ -408,6 +376,21 @@ export function AnimalDetail() {
           </div>
         </TabsContent>
         {canClinical ? (
+          <TabsContent value="visits" className="mt-4">
+            <AnimalVisits
+              patient={p}
+              species={profile?.species ?? null}
+              onOpenServices={() => setTab("services")}
+              onOpenLabs={() => setTab("labs")}
+            />
+          </TabsContent>
+        ) : null}
+        {canClinical ? (
+          <TabsContent value="labs" className="mt-4">
+            <AnimalLabs patientId={p.id} species={profile?.species ?? null} />
+          </TabsContent>
+        ) : null}
+        {canClinical ? (
           <TabsContent value="vaccines" className="mt-4">
             <AnimalVaccinations patientId={p.id} species={profile?.species ?? null} />
           </TabsContent>
@@ -426,17 +409,14 @@ export function AnimalDetail() {
           <TabsContent value="appointments" className="mt-4">
             <Card>
               <CardContent>
-                <PatientAppointments patientId={p.id} />
+                <PatientAppointments patientId={p.id} patient={p} />
               </CardContent>
             </Card>
           </TabsContent>
         ) : null}
         {canFinance ? (
           <TabsContent value="finance" className="mt-4">
-            <PatientAccount
-              patientId={p.id}
-              patientName={owner ? `${p.firstName} (${ownerName(owner)})` : p.firstName}
-            />
+            <PatientAccount patientId={p.id} patientName={accountName} />
           </TabsContent>
         ) : null}
         {canAudit ? (

@@ -7,6 +7,7 @@ import {
   CalendarPlus,
   ChevronLeft,
   ChevronRight,
+  DoorOpen,
   Download,
   List,
 } from "lucide-react"
@@ -40,6 +41,8 @@ import {
 } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { useUnitTerm, useVertical } from "@/components/vertical-provider"
+import { useIsMobile } from "@/hooks/use-mobile"
 import { useCan, useMe } from "@/hooks/use-me"
 import { api, qs } from "@/lib/api"
 import {
@@ -69,6 +72,7 @@ import { errorMessage } from "@/lib/errors"
 import { formatPhone } from "@/lib/format"
 import type { Appointment, Branch, Clinic, Member, Unit } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { appointmentLabel } from "@/lib/vet"
 import { AppointmentList } from "./appointment-list"
 import { AppointmentSheet } from "./appointment-sheet"
 
@@ -107,8 +111,13 @@ export function Calendar() {
   const canWrite = useCan("appointments.write")
   const role = useMe().data?.role
 
-  // Week is the default view; the list shows the same range as a table.
-  const view: View = params.get("view") === "day" ? "day" : "week"
+  const vet = useVertical() === "vet"
+  const unitTerm = useUnitTerm()
+  // Week by default, day on a phone (K-053: a week of narrow columns is
+  // unreadable there); the list shows the same range as a table.
+  const defaultView: View = useIsMobile() ? "day" : "week"
+  const viewParam = params.get("view")
+  const view: View = viewParam === "day" || viewParam === "week" ? viewParam : defaultView
   const mode: Mode = params.get("mode") === "list" ? "list" : "calendar"
   const date = fromDateParam(params.get("date"))
   const doctorFilter = params.get("doctor") ?? ALL
@@ -378,7 +387,7 @@ export function Calendar() {
             type="single"
             variant="outline"
             value={view}
-            onValueChange={(v) => v && setParams({ view: v === "week" ? null : v })}
+            onValueChange={(v) => v && setParams({ view: v === defaultView ? null : v })}
           >
             <ToggleGroupItem value="day">Gün</ToggleGroupItem>
             <ToggleGroupItem value="week">Hafta</ToggleGroupItem>
@@ -432,7 +441,7 @@ export function Calendar() {
                   "Dosya no",
                   "Telefon",
                   "Hekim",
-                  "Ünit",
+                  unitTerm.one,
                   "İşlem",
                   "Durum",
                 ],
@@ -442,7 +451,7 @@ export function Calendar() {
                     wall(a.startsAt).toLocaleDateString("tr-TR"),
                     timeOf(a.startsAt),
                     timeOf(a.endsAt),
-                    `${a.patient.firstName} ${a.patient.lastName}`,
+                    appointmentLabel(a, vet),
                     a.patient.fileNo,
                     a.patient.phoneE164 ? formatPhone(a.patient.phoneE164) : "",
                     a.doctorName,
@@ -464,6 +473,8 @@ export function Calendar() {
                     ? Math.ceil(minutesOfDay(now) / slotMinutes) * slotMinutes
                     : start,
                   unitId: branchUnits[0]?.id,
+                  doctorId: doctorFilter === ALL ? undefined : doctorFilter,
+                  pickFree: true,
                 })
               }
             >
@@ -487,17 +498,15 @@ export function Calendar() {
       ) : !branchUnits.length ? (
         <Empty className="border">
           <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <Armchair />
-            </EmptyMedia>
-            <EmptyTitle>Bu şubede ünit yok</EmptyTitle>
+            <EmptyMedia variant="icon">{vet ? <DoorOpen /> : <Armchair />}</EmptyMedia>
+            <EmptyTitle>Bu şubede {unitTerm.lower} yok</EmptyTitle>
             <EmptyDescription>
-              Takvimde her ünit bir sütundur. Önce şubenize ünit ekleyin.
+              Takvimde her {unitTerm.lower} bir sütundur. Önce şubenize {unitTerm.lower} ekleyin.
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
             <Button asChild>
-              <Link href="/branches">Şubeler ve üniteler</Link>
+              <Link href="/branches">Şubeler ve {unitTerm.manyLower}</Link>
             </Button>
           </EmptyContent>
         </Empty>
@@ -624,7 +633,7 @@ export function Calendar() {
                           }}
                         >
                           <span className="block truncate font-medium">
-                            {a.patient.firstName} {a.patient.lastName}
+                            {appointmentLabel(a, vet)}
                           </span>
                           {h >= 34 ? (
                             <span className="block truncate text-[11px] opacity-80">
@@ -661,8 +670,7 @@ export function Calendar() {
                           height: Math.max(durationOf(drag.appointment) * pxPerMin, 18),
                         }}
                       >
-                        {hhmm(drag.startMinutes)} · {drag.appointment.patient.firstName}{" "}
-                        {drag.appointment.patient.lastName}
+                        {hhmm(drag.startMinutes)} · {appointmentLabel(drag.appointment, vet)}
                       </div>
                     ) : null}
 

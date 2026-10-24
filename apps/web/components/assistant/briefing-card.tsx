@@ -1,9 +1,10 @@
 "use client"
 
-import { useQuery } from "@tanstack/react-query"
-import { ArrowRight, CalendarPlus, Sparkles, Wallet } from "lucide-react"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { ArrowRight, CalendarPlus, Check, Sparkles, Wallet } from "lucide-react"
 import Link from "next/link"
 import { useState } from "react"
+import { toast } from "sonner"
 import type { AssistantBriefing } from "@clinic/contracts"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -16,14 +17,17 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
+import { useVertical } from "@/components/vertical-provider"
 import { useCan } from "@/hooks/use-me"
 import { api } from "@/lib/api"
 import { anamnesisAlerts } from "@/lib/anamnesis"
 import { openAssistant, useAssistant } from "@/lib/assistant"
 import { STATUS_LABELS, timeOf } from "@/lib/calendar"
 import { formatMoney } from "@/lib/clinical"
+import { errorMessage } from "@/lib/errors"
 import { formatNumber } from "@/lib/format"
 import { cn } from "@/lib/utils"
+import { patientLabel } from "@/lib/vet"
 
 type Row = AssistantBriefing["appointments"][number]
 
@@ -99,6 +103,7 @@ export function BriefingCard() {
                   row={r}
                   collect={ready && canCollect && (r.balance ?? 0) > 0}
                   book={ready && canBook && (r.waitingItems ?? 0) > 0}
+                  canMark={canBook}
                 />
               ))}
             </ul>
@@ -119,11 +124,51 @@ export function BriefingCard() {
   )
 }
 
-function BriefingRow({ row: r, collect, book }: { row: Row; collect: boolean; book: boolean }) {
+function BriefingRow({
+  row: r,
+  collect,
+  book,
+  canMark,
+}: {
+  row: Row
+  collect: boolean
+  book: boolean
+  canMark: boolean
+}) {
+  const queryClient = useQueryClient()
+  // Reception marks the patient as here with one click (K-053).
+  const arrive = useMutation({
+    mutationFn: () =>
+      api.patch<{ status: Row["status"]; version: number }>(`/appointments/${r.id}`, {
+        status: "arrived",
+        version: r.version,
+      }),
+    // Patch the row in place: refetching the briefing would log another
+    // medical-history view for every patient on it (KVKK).
+    onSuccess: (u) =>
+      queryClient.setQueryData<AssistantBriefing>(
+        ["appointments", "briefing"],
+        (b) =>
+          b && {
+            ...b,
+            appointments: b.appointments.map((x) =>
+              x.id === r.id ? { ...x, status: u.status, version: u.version } : x,
+            ),
+          },
+      ),
+    onError: (e) => toast.error(errorMessage(e)),
+    onSettled: () =>
+      queryClient.invalidateQueries({
+        queryKey: ["appointments"],
+        predicate: (q) => q.queryKey[1] !== "briefing",
+      }),
+  })
+  const vet = useVertical() === "vet"
+  // The assistant finds the patient by name; the row shows the animal + owner.
   const name = `${r.patient.firstName} ${r.patient.lastName}`
   const alerts = r.anamnesis ? anamnesisAlerts(r.anamnesis) : []
   const owes = (r.balance ?? 0) > 0
-  const muted = r.status !== "scheduled"
+  const muted = r.status !== "scheduled" && r.status !== "arrived"
   return (
     <li className="flex flex-wrap items-start gap-x-3 gap-y-1.5 py-2.5 text-sm">
       <span
@@ -133,7 +178,7 @@ function BriefingRow({ row: r, collect, book }: { row: Row; collect: boolean; bo
       </span>
       <div className="grid min-w-0 flex-1 basis-48 gap-1.5">
         <Link href={`/patients/${r.patient.id}`} className="truncate hover:underline">
-          {name}
+          {patientLabel(r.patient, vet)}
           {r.title ? <span className="text-muted-foreground"> · {r.title}</span> : null}
           {r.doctorName ? <span className="text-muted-foreground"> · {r.doctorName}</span> : null}
         </Link>
@@ -189,9 +234,21 @@ function BriefingRow({ row: r, collect, book }: { row: Row; collect: boolean; bo
             <CalendarPlus /> Randevu
           </Button>
         ) : null}
-        <Badge variant={r.status === "scheduled" ? "secondary" : "outline"}>
-          {STATUS_LABELS[r.status]}
-        </Badge>
+        {canMark && r.status === "scheduled" ? (
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-7"
+            disabled={arrive.isPending}
+            onClick={() => arrive.mutate()}
+          >
+            <Check /> Geldi
+          </Button>
+        ) : (
+          <Badge variant={r.status === "arrived" ? "secondary" : "outline"}>
+            {STATUS_LABELS[r.status]}
+          </Badge>
+        )}
       </div>
     </li>
   )
